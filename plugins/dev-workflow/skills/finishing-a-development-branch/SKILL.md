@@ -73,6 +73,8 @@ push したら、PR の head の commit の run を待つ。待つ対象は comm
 手順 6 で worktree を抜けた後は、cwd の HEAD がマージ先を指すため、控えた sha と PR の `headRefOid` を比べる。
 push の直後は `headRefOid` が前の commit を返すことがあるので、控えた sha と一致するまで 30 秒ほど置いて
 取り直す。5 分たっても一致しなければ、PR の head が別の commit を指しているとユーザーへ報告する。
+`gh run list --commit` には、控えた sha (`git rev-parse HEAD` の出力) を 40 桁のまま渡す。`git pull` や
+`git log --oneline` の出力に出る短い sha を渡すと、run があっても `[]` が返る。
 
 ```bash
 gh pr view <num> --json headRefOid --jq .headRefOid
