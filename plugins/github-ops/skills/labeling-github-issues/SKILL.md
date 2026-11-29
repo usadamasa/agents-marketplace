@@ -65,7 +65,7 @@ repo 固有の area の表から選ぶ。複数の機能に掛かる issue に�
 
 ### 4. ラベルを付ける
 
-issue ごとではなく、ラベルごとに番号をまとめて付ける。打つコマンドがラベルの数で済む。
+issue ごとではなく、ラベルごとに番号をまとめて付ける。実行するコマンドがラベルの数で済む。
 
 ```sh
 gh issue edit 392 393 395 --add-label "area: statusline"
@@ -85,7 +85,7 @@ gh issue edit 88 --add-sub-issue 90,91
 
 ### 6. 確かめる
 
-手順 1 のコマンドを打ち直す。close の候補として知らせたものを除き、open の issue が出ないことを見る。
+手順 1 のコマンドをもう一度実行する。close の候補として知らせたものを除き、open の issue が出ないことを見る。
 
 ## PR にラベルを付ける
 
@@ -102,7 +102,7 @@ gh pr create --draft --label refactor --label "area: dev" ...
 作った後に足すなら `gh pr edit <番号> --add-label ...` を使う。
 
 tagpr の Release PR の本文で「Other」に入った PR は種類が付いていないので、`gh pr edit` で足す。
-Release PR の本文は次に main へ push されたときに作り直され、GitHub Release の note は tag を打つときに作られる。
+Release PR の本文は次に main へ push されたときに作り直され、GitHub Release の note は tag を付けるときに作られる。
 足したラベルはそのどちらかで反映されるので、Release PR の本文を手で直さなくてよい。
 
 ## ラベル運用を入れる
@@ -152,7 +152,7 @@ gh issue list --state all --label invalid --limit 1 --json number
 gh pr list --state all --label invalid --limit 1 --json number
 ```
 
-消すかどうかを利用者に確かめ、消すと決まったら `gh label delete` を打つ。消すと付いていた issue と PR からも外れる。
+消すかどうかを利用者に確かめ、消すと決まったら `gh label delete` を実行する。消すと付いていた issue と PR からも外れる。
 
 ### 4. 過去の issue に付ける
 

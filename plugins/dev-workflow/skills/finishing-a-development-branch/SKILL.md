@@ -113,16 +113,16 @@ conclusion を見る。
    `required_status_checks` を見る (`Branch not protected` の 404 なら無い)。
    マージ方式のフラグ (`<方式>`) はリポジトリの指示に従う。
 
-   | 状態 | 打つもの |
+   | 状態 | 実行すること |
    | ---- | ---- |
    | 2 つの設定が `true` で、base に必須チェックがある | `gh pr merge <num> --auto <方式>` |
    | それ以外 | マージ先のブランチで `git pull --ff-only` し、`gh pr checks <num> --watch` で最新の run が通るのを待ってから `gh pr merge <num> --delete-branch <方式>` |
 
    `--auto` は、必須チェックが通っていなければ auto-merge を付けて CI 待ちを GitHub に任せ、通っていれば
    その場でマージする。必須チェックが無い base や `allow_auto_merge` が無効のリポジトリでは、CI の途中でも
-   その場でマージするので、`--auto` を打たない (cli/cli#8792)。`--auto` では gh がブランチを消さず、リモートのブランチは
+   その場でマージするので、`--auto` を付けない (cli/cli#8792)。`--auto` では gh がブランチを消さず、リモートのブランチは
    `delete_branch_on_merge` によってマージ時に GitHub が消す。
-6. `--auto` を打ったら、`gh pr view <num> --json state,autoMergeRequest` で結果を見る。
+6. `--auto` を付けて実行したら、`gh pr view <num> --json state,autoMergeRequest` で結果を見る。
 
    | 結果 | 報告 |
    | ---- | ---- |
