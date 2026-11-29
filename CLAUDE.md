@@ -14,13 +14,30 @@ Claude Code plugin の marketplace。plugin は 2 種類ある。
 
 ## plugin を追加・変更するとき
 
-- `.claude-plugin/marketplace.json` の `plugins` と、README の「plugin 一覧」の表を同じ変更で揃える
-- 外部リポジトリの plugin の `source` は `{"source": "github", "repo": "<owner>/<repo>"}` とし、
-  `ref` / `sha` でバージョンを固定しない (既定ブランチの最新を配る方針)
-- このリポジトリ内の plugin の `source` は `"./plugins/<name>"` とし、`plugin.json` は `plugins/<name>/.claude-plugin/` に置く
-- 変更後は `claude plugin validate --strict .` と `./scripts/validate-plugins.sh` を通す
+- このリポジトリ内の plugin: `plugins/<name>/` を変えた PR では version を毎回上げる。
+  上げ方、plugin の追加・削除、skill の移行、検査は maintaining-in-repo-plugins skill に従う。
+- 外部リポジトリの plugin: `.claude-plugin/marketplace.json` の `plugins` と README の「plugin 一覧」の表を同じ変更で揃える。
+  `source` は `{"source": "github", "repo": "<owner>/<repo>"}` とし、`ref` / `sha` でバージョンを固定しない
+  (既定ブランチの最新を配る方針)。変更後は `claude plugin validate --strict .` を通す。
 
-## このリポジトリ内の plugin の version
+## issue と PR のラベル
 
-`plugins/<name>/` を変えた PR では version を毎回上げる。
-上げ方と、plugin の追加・skill の移行は maintaining-in-repo-plugins skill に従う。
+種類と area のラベルで分ける。付け方は `github-ops:labeling-github-issues` skill に従う。
+ラベルは [usadamasa/gh-manage](https://github.com/usadamasa/gh-manage) で宣言的に管理しており、`gh label create` では作らない。
+
+| area | 含むもの |
+| ---- | ---- |
+| `area: dev-workflow` | plugins/dev-workflow |
+| `area: shellscript` | plugins/shellscript |
+| `area: toolchain` | plugins/toolchain |
+| `area: github-ops` | plugins/github-ops |
+| `area: harness` | plugins/harness (guard、sandbox、writing-skills) |
+| `area: visuals` | plugins/visuals (cleanshot-capture ほか) |
+| `area: leadership` | plugins/leadership |
+| `area: marketplace` | marketplace.json、README の plugin 一覧、外部リポジトリの plugin の宣言 |
+| `area: dev` | CI、validate スクリプト、リポジトリの skill |
+
+廃止した plugin: なし。
+
+- 本文に、閉じる issue を `Closes #N` で 1 行ずつ書く。
+- issue を閉じない PR は、`gh pr create --label` で種類と area のラベルを付けて作る。
