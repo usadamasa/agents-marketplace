@@ -5,7 +5,7 @@ version: 'v0.0.3'
 workflows:
     '.github/workflows/claude-review.yml':
         - 'actions/checkout@v7.0.1'
-        - 'anthropics/claude-code-action@v1.0.290'
+        - 'usadamasa/gh-manage@main'
     '.github/workflows/validate.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-go@v7.1.0'
@@ -47,6 +47,8 @@ dependencies:
         repo_id: 512644635
     'usadamasa/gh-manage@main':
         ref: 'main'
-        commit: 'sha1-e14bcdd4429a5a58d3957e8fdee8499a179c8fec'
+        commit: 'sha1-83c06be0d193b1af8e603cd600da8cf136d8c727'
         owner_id: 513226
         repo_id: 1390013800
+        uses:
+            - 'anthropics/claude-code-action@v1.0.290'

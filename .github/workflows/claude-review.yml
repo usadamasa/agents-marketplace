@@ -1,15 +1,8 @@
 name: claude-review
 
-# PR の差分を Claude に総合的にコードレビューさせ、要約・指摘・リスク (low / high) を PR のレビューのコメントに、
-# リスクを commit status に書く。結果は計測用で、どこもゲートしない (必須の check にしない、マージしない)。
-# 固定パス (.github/claude-review/high-risk-paths.txt) に触れた差分は、レビューは行い、リスクだけを high に固定する。
-#
-# pull_request_target で動かし、workflow・prompt・script は base の commit から読む。PR は判定の定義を書き換えられない。
-# PR のコードは checkout も実行もしない。Claude に渡すのは、差分と base の checkout (CLAUDE.md を含む) だけにする。
-# 差分は compare API からテキストで取って prompt に埋め、base は Read・Grep・Glob で読ませる。
-#
-# レビューは PR に claude-review ラベルを付けたときだけ動く。post job が書き終えたらラベルを外すので、
-# push の後にもう一度レビューするときはラベルを付け直す。
+# ラベル claude-review を付けた PR を、gh-manage の共有の action で Claude にレビューさせる。
+# 仕組み・入力・出力・ラベルの意味は usadamasa/gh-manage の actions/claude-review/README.md にある。
+# ファイル名は gh-manage の actions_policies (workflow_path) と揃える。
 on:
   pull_request_target:
     types:
@@ -28,57 +21,39 @@ jobs:
   judge:
     if: github.event.label.name == 'claude-review'
     runs-on: ubuntu-latest
+    # Claude の step はこの timeout で切る (composite の step は timeout-minutes を持てない)
     timeout-minutes: 25
     permissions:
       contents: read
+    # action が出力を返さずに落ちたときも high の error として後段へ渡す
     outputs:
-      verdict: ${{ steps.verdict.outputs.verdict }}
-      risk: ${{ fromJSON(steps.verdict.outputs.verdict || '{"risk":"high"}').risk }}
-      source: ${{ fromJSON(steps.verdict.outputs.verdict || '{"source":"error"}').source }}
+      verdict: ${{ steps.review.outputs.verdict }}
+      risk: ${{ steps.review.outputs.risk || 'high' }}
+      source: ${{ steps.review.outputs.source || 'error' }}
       head-sha: ${{ github.event.pull_request.head.sha }}
     steps:
       # ref を指定しない checkout は base を取る。claude-code-action は workspace に git の repository を要する
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - id: prepare
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          HAS_CLAUDE_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
-          WORK_DIR: ${{ runner.temp }}/claude-review
-        run: .github/claude-review/prepare.sh
-      # 失敗しても job は止めず、verdict.sh が high にする
-      - id: claude
-        if: steps.prepare.outputs.call-claude == 'true'
-        continue-on-error: true
-        timeout-minutes: 15
-        uses: anthropics/claude-code-action@v1.0.290
+      - id: review
+        uses: usadamasa/gh-manage/actions/claude-review@main
         with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          # Claude の GitHub App と OIDC を使わず、この job の読み取りの token で動かす
-          github_token: ${{ github.token }}
-          prompt: ${{ steps.prepare.outputs.prompt }}
-          # 読めるのは作業ディレクトリ (base の checkout) の中だけにし、git の認証情報を置く .git も塞ぐ。
-          # 作業ディレクトリの外のうち、環境変数・一時ファイル・差分と prompt の置き場は名指しでも塞ぐ
-          settings: >-
-            {"permissions":{"blockReadsOutsideWorkingDirectories":true,
-            "deny":["Read(./.git/**)","Read(//proc/**)","Read(//tmp/**)","Read(//home/runner/work/_temp/**)"]}}
-          # Read・Grep・Glob で base を調べる分のターンを見込む (調べる 20 前後 + 答え)
-          claude_args: >-
-            --permission-mode default
-            --max-turns 30
-            --disallowedTools Bash,Edit,MultiEdit,Write,NotebookEdit,WebFetch,WebSearch,Task,Agent,Skill,TodoWrite
-            --json-schema '${{ steps.prepare.outputs.schema }}'
-      - id: verdict
-        env:
-          FORCED_PATHS: ${{ steps.prepare.outputs.forced-paths }}
-          SKIP_REASON: ${{ steps.prepare.outputs.skip-reason }}
-          CLAUDE_OUTCOME: ${{ steps.claude.outcome }}
-          STRUCTURED_OUTPUT: ${{ steps.claude.outputs.structured_output }}
-        run: printf 'verdict=%s\n' "$(.github/claude-review/verdict.sh)" >> "$GITHUB_OUTPUT"
+          claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # 配る plugin の取得元、hook と guard のコード、hook が build する script、CI が呼ぶ検証の script。
+          # plugin の manifest (plugins/*/.claude-plugin/plugin.json) は plugin を変える PR が毎回 version を上げるので含めず、
+          # version 以外の変更を review-instructions で high にさせる
+          high-risk-paths: |
+            ^\.claude-plugin/
+            ^plugins/[^/]+/hooks/
+            ^plugins/[^/]+/scripts/
+            ^plugins/harness/cmd/guard-
+            ^plugins/harness/internal/
+            ^plugins/harness/schemas/
+            ^scripts/
+          review-instructions: |
+            このリポジトリは Claude Code の plugin marketplace (skill・hook・Go の CLI を配る)。
+            `plugin.json` の `version` 以外 (hook、MCP server、コマンドの宣言など) が変わるなら high にする。
 
   # 判定を書く job。Claude はこの job の token に触れない
   post:
@@ -90,22 +65,11 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      # issues: write はラベルを外す issues API のため
+      # issues: write はラベルを付け外しする issues API のため
       issues: write
       pull-requests: write
       statuses: write
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: usadamasa/gh-manage/actions/claude-review-post@main
         with:
-          persist-credentials: false
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          WORK_DIR: ${{ runner.temp }}/claude-review
-          TRIGGER_LABEL: ${{ github.event.label.name }}
-          DONE_LABEL: claude-reviewed
-          VERDICT: ${{ needs.judge.outputs.verdict }}
-        run: .github/claude-review/post.sh
+          verdict: ${{ needs.judge.outputs.verdict }}
