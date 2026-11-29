@@ -28,6 +28,8 @@ var all = []*argrule.Group{
 	antWorkerRules,
 	antRules,
 	printenvRules,
+	psEnvRules,
+	psAbsEnvRules,
 }
 
 // GHPRWriteOptIn は argv が opt-in で ask をスキップしてよい gh の PR 操作かを返す。

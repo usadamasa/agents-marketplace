@@ -41,7 +41,11 @@ func specFor(tool string) argrule.FlagSpec { return specs[tool] }
 
 // isHelp は help フラグを持つか。--help は位置を問わないが、-h は gh auth の
 // --hostname 短縮形でもあるため、末尾のトークンのときだけ help とみなす。
+// ps は help とみなさない。-h はヘッダーを繰り返すだけのフラグで、--help は値の位置にも置ける。
 func isHelp(args []string) bool {
+	if slices.Contains(psNames, args[0]) {
+		return false
+	}
 	return slices.Contains(args, "--help") || args[len(args)-1] == "-h"
 }
 
