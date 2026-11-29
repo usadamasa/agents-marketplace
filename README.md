@@ -53,7 +53,8 @@ settings.json で宣言する場合は `extraKnownMarketplaces` と `enabledPlug
 
 1. plugin のリポジトリに `.claude-plugin/plugin.json` を置き、`claude plugin validate --strict` を通す
 2. `.claude-plugin/marketplace.json` の `plugins` に `{"name", "source": {"source": "github", "repo"}}` を追加する
-3. `claude plugin validate --strict .` を通す
+3. `source` に `ref` を付けて、plugin のバージョンを固定する
+4. `claude plugin validate --strict .` を通す
 
 このリポジトリ内の plugin の追加と変更は
 [maintaining-in-repo-plugins](.claude/skills/maintaining-in-repo-plugins/SKILL.md) に従う。
