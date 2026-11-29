@@ -1,0 +1,103 @@
+name: claude-review
+
+# PR の差分を Claude に総合的にコードレビューさせ、要約・指摘・リスク (low / high) を PR のレビューのコメントに、
+# リスクを commit status に書く。結果は計測用で、どこもゲートしない (必須の check にしない、マージしない)。
+# 固定パス (.github/claude-review/high-risk-paths.txt) に触れた差分は、レビューは行い、リスクだけを high に固定する。
+#
+# pull_request_target で動かし、workflow・prompt・script は base の commit から読む。PR は判定の定義を書き換えられない。
+# PR のコードは checkout も実行もしない。差分は compare API からテキストで取り、prompt に埋めて渡すだけにする。
+#
+# レビューは PR に claude-review ラベルを付けたときだけ動く。post job が書き終えたらラベルを外すので、
+# push の後にもう一度レビューするときはラベルを付け直す。
+on:
+  pull_request_target:
+    types:
+      - labeled
+
+# claude-review ラベルの run だけを PR ごとの group にまとめ、前の run を取り消す。
+# ほかのラベルの付与は run ごとの group にして、レビュー中の run を取り消させない
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}-${{ github.event.label.name == 'claude-review' && 'review' || github.run_id }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  # Claude を呼ぶ job。token は読み取りだけにする
+  judge:
+    if: github.event.label.name == 'claude-review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      verdict: ${{ steps.verdict.outputs.verdict }}
+      risk: ${{ fromJSON(steps.verdict.outputs.verdict || '{"risk":"high"}').risk }}
+      source: ${{ fromJSON(steps.verdict.outputs.verdict || '{"source":"error"}').source }}
+      head-sha: ${{ github.event.pull_request.head.sha }}
+    steps:
+      # ref を指定しない checkout は base を取る。claude-code-action は workspace に git の repository を要する
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HAS_CLAUDE_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          WORK_DIR: ${{ runner.temp }}/claude-review
+        run: .github/claude-review/prepare.sh
+      # 失敗しても job は止めず、verdict.sh が high にする
+      - id: claude
+        if: steps.prepare.outputs.call-claude == 'true'
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: anthropics/claude-code-action@v1.0.290
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Claude の GitHub App と OIDC を使わず、この job の読み取りの token で動かす
+          github_token: ${{ github.token }}
+          prompt: ${{ steps.prepare.outputs.prompt }}
+          claude_args: >-
+            --permission-mode default
+            --max-turns 5
+            --disallowedTools Bash,Edit,MultiEdit,Write,NotebookEdit,Read,Glob,Grep,LS,WebFetch,WebSearch,Task,Agent,Skill,TodoWrite
+            --json-schema '${{ steps.prepare.outputs.schema }}'
+      - id: verdict
+        env:
+          FORCED_PATHS: ${{ steps.prepare.outputs.forced-paths }}
+          SKIP_REASON: ${{ steps.prepare.outputs.skip-reason }}
+          CLAUDE_OUTCOME: ${{ steps.claude.outcome }}
+          STRUCTURED_OUTPUT: ${{ steps.claude.outputs.structured_output }}
+        run: printf 'verdict=%s\n' "$(.github/claude-review/verdict.sh)" >> "$GITHUB_OUTPUT"
+
+  # 判定を書く job。Claude はこの job の token に触れない
+  post:
+    needs:
+      - judge
+    # judge が失敗しても error の high を書く。ラベルの付け直しで取り消された run は書かない
+    if: ${{ !cancelled() && github.event.label.name == 'claude-review' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # issues: write はラベルを外す issues API のため
+      issues: write
+      pull-requests: write
+      statuses: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          WORK_DIR: ${{ runner.temp }}/claude-review
+          TRIGGER_LABEL: ${{ github.event.label.name }}
+          VERDICT: ${{ needs.judge.outputs.verdict }}
+        run: .github/claude-review/post.sh
