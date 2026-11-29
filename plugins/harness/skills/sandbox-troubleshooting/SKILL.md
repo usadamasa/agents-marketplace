@@ -15,8 +15,8 @@ Bash は原則 sandbox (Seatbelt) 内で動き、`sandbox.excludedCommands` の�
 
 - `sandbox.*` (`sandbox.filesystem` の `allowWrite` / `denyRead` 等を含む) への変更は、
   settings ファイルの watch-and-reload で実行中のセッションにも反映される。公式ドキュメントの
-  「When edits take effect」は `permissions` `hooks` `apiKeyHelper` を reload の対象として挙げ、
-  `model` のようにセッション開始時だけ読む例外キーを別に列挙しており、`sandbox` はどちらにも
+  「When edits take effect」は `permissions` `hooks` `apiKeyHelper` を reload の対象として挙げる。
+  セッション開始時だけ読む例外キー (`model` など) は別に列挙している。`sandbox` はどちらにも
   明記が無い。実測でセッション内の反映が確認されており、ドキュメントの記載漏れとして
   [anthropics/claude-code#88708](https://github.com/anthropics/claude-code/issues/88708)
   が上がっている (not planned でクローズ、運営の返信は無い)。
@@ -38,7 +38,7 @@ Bash は原則 sandbox (Seatbelt) 内で動き、`sandbox.excludedCommands` の�
 | `allowWrite` の範囲内なのに `Operation not permitted` | 組込み deny。`allowWrite` では上書きできない | 「Appendix: 組込み deny」 |
 | ソケットは `ls` で見えるのに接続だけ失敗、`open` が `Code=-600`、bind が `PermissionError`、GUI が表示前に落ちる、`sips` が `Error 13` | sandbox が経路ごと遮断している | 「塞がれている経路」 |
 | リポジトリのツールが `command not found` | sandbox ではなく、Bash の環境から direnv の env が外れた | PATH を解決する skill に従う |
-| `permissionDecision:"deny"` のメッセージが出る | guard hook (sandbox とは別の層) | deny の文言に従う |
+| `PreToolUse:<ツール名> hook error:` の後に deny の理由の文が続く | guard hook (sandbox とは別の層) | 理由の文に従う |
 | `EnterWorktree` の後、git を含むコマンドが `a worktree-isolated session's git operations must target its own worktree` で拒否される | Claude Code 本体の worktree 隔離 (sandbox・guard とは別の層)。git と同じコマンドに、`$HOME` 以外の変数展開か、`eval` `complete` だけの引数 (grep のパターンでも) がある | git の引数は字面どおりに書き、変数展開や `eval` `complete` だけの引数を含む文は git と別の Bash 呼び出しに分ける。パスは `$TMPDIR` でなく cwd 相対の `./tmp` で書く |
 | ホーム配下のディレクトリで、Read などのツールと `find` `du` `tree` `ls -R` だけ deny される | guard-home-dir hook (sandbox とは別の層)。許すのは cwd と `~/.claude` と、guard-home-dir.yaml に書いたディレクトリだけ | 対象のディレクトリを guard-home-dir.yaml に足すよう、ユーザーに頼む (場所と書き方は deny の文言にある)。足さないなら `ls -l` と `rg -n` で読む。サイズは `ls -l` の合計で足りる |
 
@@ -60,8 +60,8 @@ sandbox 起因の失敗は再現性がある。リトライで通ったなら、
 - リダイレクトは fd の複製 (`2>&1`) だけ
 - 引数にコマンド置換の字面 (バッククォート、`$(`) が無い (`$VAR` `${VAR}` の展開は通る)
 - git なら、値を取るグローバルオプション (`-C` `-c` `--git-dir=` `--work-tree=`) の前置きが無い。
-  値を取らない `--no-pager` `--literal-pathspecs` は通る (2.1.277 の照合変更による回帰、
-  [anthropics/claude-code#95455](https://github.com/anthropics/claude-code/issues/95455))
+  値を取らない `--no-pager` `--literal-pathspecs` は通る。2.1.277 の照合変更による回帰で、
+  [anthropics/claude-code#95455](https://github.com/anthropics/claude-code/issues/95455) が上がっている
 
 形ごとの判定は [references/excluded-command-shapes.md](references/excluded-command-shapes.md) にある。
 
@@ -99,7 +99,7 @@ read-only の git は deny しない。
 | 作業ツリーを書き換える git (`checkout` `pull` `merge`) | index だけ進み、組込み deny のファイルの書き換えで止まる。`git status --short` が `MM` を返す | 素の `git checkout HEAD -- <path>` で戻し、素の形でやり直す |
 | `-C` を付けた `git switch -c` / `git branch` | ブランチは作られ、upstream の設定だけ `.git/config` の EPERM で落ちる (`unable to write upstream branch configuration`) | そのリポジトリを cwd にしたセッションで `git branch --set-upstream-to=origin/<name>` を実行する。`-C` を付けた書き込み系の git は guard が deny するので、普段はこの状態にならない |
 | `git commit` | pre-commit ごと sandbox 内に落ち、hook がファイルを開けず stash も書けない。ステージした内容が塞がれたパスに触れなければ通ってしまう | 出力は切り詰めずに受ける (減らすなら `-q`) |
-| loopback の daemon に生存確認をする CLI | 生きている daemon を死亡と判定して状態ファイルを消し、別ポートに建て直す。開いたままの画面やクライアントは古い daemon を向いたままになる | その CLI のデータディレクトリを `allowWrite` に入れない (照合外れを取りこぼしても書き込み拒否として落ちる) |
+| loopback の daemon に生存確認をする CLI | 生きている daemon を死亡と判定して状態ファイルを消し、別ポートに建て直す。開いたままの画面やクライアントは古い daemon を向いたままになる | その CLI のデータディレクトリを `allowWrite` に入れない (guard が照合外れを deny しなかった呼び出しも、書き込み拒否のエラーで落ちる) |
 
 ## 塞がれている経路
 
@@ -153,7 +153,7 @@ excluded 登録済みのコマンドは素の形なら `!` と同じく外で動
 | 「TLS エラーは一時的なネットワーク問題」「リトライで通った」 | 照合の内外の差で、再現性がある。単独で実行し直した形が一致しただけ |
 | 「govulncheck は sandbox の TLS 制約で手元では流れない。CI に任せる」 | excluded のコマンド (govulncheck 自身も、それを呼ぶタスクランナーも) は素の 1 文なら外で動いて通る。落ちたのは形が照合から外れて sandbox 内で動いたためで、TLS のエラーはその結果に過ぎない。CI に逃がす前に素の形で実行し直す |
 | 「excluded に登録済みだから sandbox は無関係」「登録済みなのに効かない。sandbox が厳しくなった」 | 登録は必要条件で、形が外れれば sandbox 内で動く。設定を疑う前に素の 1 文で実行したかを確かめる |
-| 「guard がブロックしているのでは」 | guard の deny には必ず `permissionDecision:"deny"` の文言が出る。`worktree-isolated session` の文言なら Claude Code 本体の worktree 隔離で、どちらも無ければ sandbox |
+| 「guard がブロックしているのでは」 | guard の deny は `PreToolUse:<ツール名> hook error:` の後に理由の文が続く形で出る。`worktree-isolated session` の文言なら Claude Code 本体の worktree 隔離で、どちらも無ければ sandbox |
 | 「前はこの形で通った」 | 照合はバージョンで変わる。今の挙動で決める |
 | 「ソケットに届かないのは `allowUnixSockets` に無いから」 | CLI が excluded なら素の呼び出しは通る。落ちたなら形の問題。例外は端末多重化ツールの socket |
 | 「guard が deny しなかったので hook は正常に判定した」 | `onFailure: "block"` の無い PreToolUse hook は、起動に失敗しても非 0 で終わっても deny にならず、判定を経ずに通る。harness の guard の hook は `onFailure: "block"` を付けているので、hook が失敗するとツール呼び出しが止まる。それ以外の hook は、対象セッションの transcript を grep して hook の出力を確かめる |
