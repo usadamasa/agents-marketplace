@@ -69,8 +69,10 @@ push が拒否されたら、原因 (リモートが進んでいる、保護ブ�
 ### CI を待つ
 
 push したら、PR の head の commit の run を待つ。待つ対象は commit で決める
-(APPENDIX「PR でなく commit で待つ理由」)。sha は cwd に依らず PR から取る。push の直後は `headRefOid` が
-前の commit を返すことがあるので、push した commit (`git rev-parse HEAD`) と一致するまで取り直す。
+(APPENDIX「PR でなく commit で待つ理由」)。push したら、その場で `git rev-parse HEAD` の sha を控える。
+手順 6 で worktree を抜けた後は、cwd の HEAD がマージ先を指すため、控えた sha と PR の `headRefOid` を比べる。
+push の直後は `headRefOid` が前の commit を返すことがあるので、控えた sha と一致するまで 30 秒ほど置いて
+取り直す。5 分たっても一致しなければ、PR の head が別の commit を指しているとユーザーへ報告する。
 
 ```bash
 gh pr view <num> --json headRefOid --jq .headRefOid
@@ -114,7 +116,7 @@ gh run list --commit <sha> --json databaseId,workflowName,status,conclusion,crea
    | exit 0、count が 1、rev-parse の 2 行が同じ | 書き換えない。CI で通った commit がそのままマージされる |
    | それ以外 (base が進んだ、PR の後に commit が増えた、PR の前に push 済みでまとめていない) | 手順 2 (push 済みなので merge)、手順 3 を通し、手順 5 と同じ `git reset --soft origin/<base-branch>` と `git commit` でまとめ、`git push --force-with-lease` する |
 
-   この force push はマージの指示に含まれるので、改めて確かめない。CI の待ち方は手順 6 の 5 で決め、待つときは手順 5 の「CI を待つ」を使う。
+   この force push はマージの指示に含まれるので、改めて確かめない。push したら worktree を抜ける前に `git rev-parse HEAD` の sha を控える。CI の待ち方は手順 6 の 5 で決め、待つときは手順 5 の「CI を待つ」を使う。
 2. cwd が worktree なら `ExitWorktree` の `remove` で抜ける。未マージのコミットを理由に拒否されたら、
    push 済みであることを確かめて `discard_changes: true` で抜ける。自分のセッションの worktree を
    `git worktree remove` で手で消さない (セッションがその worktree を追い続け、ロックが残る)。
