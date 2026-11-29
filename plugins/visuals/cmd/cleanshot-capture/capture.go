@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -151,8 +152,8 @@ func ensureWithin(dst, cwd string) (string, error) {
 	for {
 		resolved, rerr := filepath.EvalSymlinks(dir)
 		if rerr == nil {
-			for i := len(unresolved) - 1; i >= 0; i-- {
-				resolved = filepath.Join(resolved, unresolved[i])
+			for _, name := range slices.Backward(unresolved) {
+				resolved = filepath.Join(resolved, name)
 			}
 			abs = resolved
 			break
