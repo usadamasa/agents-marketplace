@@ -966,6 +966,127 @@ func TestEvaluatePrintenv(t *testing.T) {
 	})
 }
 
+func TestEvaluatePs(t *testing.T) {
+	runEvalCases(t, []evalCase{
+		// 環境変数を出さない形は通す。-o / -O / -p / -U / -u / -t / -G / -g の値の e はフラグとして読まない
+		{"CPU 順", "ps -Ao pid,pcpu,pmem,rss,comm -r", Pass, false},
+		{"メモリ順", "ps -Ao pid,pcpu,rss,comm -m -c", Pass, false},
+		{"-p で絞る", "ps -o pid,ppid,args -p 123", Pass, false},
+		{"-o の値を束ねる", "ps -Aoetime,pid", Pass, false},
+		{"-O の値", "ps -O etime", Pass, false},
+		{"-U の値", "ps -U name -o pid,state", Pass, false},
+		{"-u の値", "ps -u someuser", Pass, false},
+		{"-t の値", "ps -t ttys001", Pass, false},
+		{"-G の値", "ps -G staff", Pass, false},
+		{"BSD 形式の aux", "ps aux", Pass, false},
+		{"BSD 形式の o の値", "ps axo pid,pmem,comm", Pass, false},
+		{"BSD 形式の o の値を束ねる", "ps axopid,etime", Pass, false},
+		{"引数なし", "ps", Pass, false},
+		{"パイプで絞る", "ps -Ao pid,pcpu,comm -r | head -5", Pass, false},
+		// GNU の long option と、GNU だけが値を取るフラグ (-C / k) の値
+		{"GNU の --sort=", "ps --sort=-pcpu -o pid,etime", Pass, false},
+		{"GNU の --format の値", "ps --format pid,etime", Pass, false},
+		{"GNU の -C の値", "ps -C chrome -o pid", Pass, false},
+		{"GNU の BSD 形式の k の値", "ps ax k etime", Pass, false},
+		{"GNU の BSD 形式の q の値", "ps q e", Pass, false},
+		{"GNU の --date-format の値", "ps -o pid,lstart --date-format %e", Pass, false},
+		{"GNU の --format: の値", "ps --format:pid,etime", Pass, false},
+
+		// procps は format の keyword environ で環境変数を列に出す
+		{"-o environ", "ps -o environ", Deny, false},
+		{"-o の列の environ", "ps -Ao pid,environ", Deny, false},
+		{"-o に束ねた environ", "ps -oenviron", Deny, false},
+		{"-O environ", "ps -O environ", Deny, false},
+		{"BSD 形式の o の environ", "ps axo pid,environ", Deny, false},
+		{"BSD 形式の O の environ", "ps O environ", Deny, false},
+		{"--format environ", "ps --format environ", Deny, false},
+		{"--format= の environ", "ps --format=pid,environ", Deny, false},
+		{"--format: の environ", "ps --format:environ", Deny, false},
+		// format の値の展開は中身が決まらないので止める
+		{"-o の値の展開", `ps -o "$F"`, Deny, false},
+		{"--format の値の展開", `ps --format "$F"`, Deny, false},
+
+		// -E は環境変数を出す
+		{"-E", "ps -E", Deny, false},
+		{"-AE", "ps -AE", Deny, false},
+		{"-axE", "ps -axE", Deny, false},
+		{"-o の後ろの -E", "ps -o pid -E", Deny, false},
+		{"-E を値の前に束ねる", "ps -Eo pid,command", Deny, false},
+		// legacy mode (COMMAND_MODE=legacy) の -e は -E と同じ。既定の mode では -A と同じなので -A を案内する
+		{"-e", "ps -e", Deny, false},
+		{"-ef", "ps -ef", Deny, false},
+		{"legacy mode の -e", "COMMAND_MODE=legacy ps -e", Deny, false},
+		// BSD 形式の e は環境変数を出す。BSD 形式の u は値を取らない
+		{"BSD 形式の e", "ps e", Deny, false},
+		{"BSD 形式の eww", "ps eww", Deny, false},
+		{"BSD 形式の auxe", "ps auxe", Deny, false},
+		{"BSD 形式の 2 つ目の e", "ps aux e", Deny, false},
+		{"-- の後ろの e", "ps -- e", Deny, false},
+		// 値を取るかが実装で割れるフラグに束ねた e は値として読まない
+		// (macOS の -T・-M は値を取らず、FreeBSD の -u は値を取らない)
+		{"-T に束ねた e", "ps -Te", Deny, false},
+		{"-M に束ねた e", "ps -Me", Deny, false},
+		{"-u に束ねた e", "ps -ue", Deny, false},
+		{"GNU の -C に束ねた e", "ps -Ce", Deny, false},
+		// 値を取るかが実装で割れるフラグの次のトークンは、GNU では BSD 形式のフラグとしても読まれる
+		{"BSD 形式の u の次の e", "ps u e", Deny, false},
+		{"BSD 形式の au の次の e", "ps au e", Deny, false},
+		{"BSD 形式の s の次の e", "ps s e", Deny, false},
+		{"-T の次の e", "ps -T e", Deny, false},
+		{"BSD 形式の u の次の展開", `ps u "$X"`, Deny, false},
+		{"-T の次の展開", `ps -T "$X"`, Deny, false},
+		// GNU の -u は値を取るので、次のトークンは値になる
+		{"-u の値の展開", `ps -u "$USER" -o pid,comm`, Pass, false},
+		{"-u の値の e", "ps -u eve -o pid,comm", Pass, false},
+		// FreeBSD の -u は値を取らないので、次の - で始まるトークンはフラグになる
+		{"-u の次の -E", "ps -u -E", Deny, false},
+		{"-s の次の -AE", "ps -s -AE", Deny, false},
+		// GNU は -u の値に -o を取り、その次の e を BSD 形式のフラグとして読む
+		{"-u の値の -o の次の e", "ps -u -o e", Deny, false},
+		{"-T の値の -o の次の e", "ps -T -o e", Deny, false},
+		// -n は値を取る読み方も試す
+		{"-n の値の -o の次の e", "ps -n -o e", Deny, false},
+		// 今の procps に -n は無く、エラーで全体を BSD 形式として読み直す。BSD 形式の n は値を取らない
+		{"-n に束ねた e", "ps -ne", Deny, false},
+		// procps は -x がエラーになると -ex を BSD 形式の ex として読み直す
+		{"-ex", "ps -ex", Deny, false},
+		// GNU の BSD 形式の n は値を取らない
+		{"BSD 形式の ne", "ps ne", Deny, false},
+		{"BSD 形式の axne", "ps axne", Deny, false},
+		{"BSD 形式の n の次の e", "ps n e", Deny, false},
+		// macOS と FreeBSD は - の無い第 1 引数を - 付きと同じに読むので、G は値を取る (-G o -E)
+		{"第 1 引数の G の次の o と -E", "ps G o -E", Deny, false},
+		// macOS の -h はヘッダーを繰り返すだけなので、末尾にあっても help として通さない
+		{"末尾の -h", "ps -AE -h", Deny, false},
+		{"BSD 形式の末尾の -h", "ps auxe -h", Deny, false},
+		{"-h だけ", "ps -h", Pass, false},
+		// --help は値の位置にも置けるので、help として素通りさせない
+		{"-O の値の --help", "ps -E -O --help", Deny, false},
+		{"-o の値の --help", "ps -E -o pid,command -o --help", Deny, false},
+		{"--date-format の値の --help", "ps e --date-format --help", Deny, false},
+		{"--help だけ", "ps --help", Pass, false},
+		// macOS と FreeBSD は BSD 形式の末尾の t を、次の引数が - か数字で始まると -T に読み替える
+		{"BSD 形式の t の次の -E", "ps t -E", Deny, false},
+		{"BSD 形式の axt の次の -E", "ps axt -E", Deny, false},
+		{"BSD 形式の t の値", "ps t ttys001", Pass, false},
+		// macOS の -C は値を取らないので、次の展開はフラグの位置になる
+		{"-C の次の展開", `ps -C "$F"`, Deny, false},
+		// フラグの位置の展開は中身が決まらないので止める。値の位置の展開は通す
+		{"フラグの位置の展開", `ps "$F"`, Deny, false},
+		{"値の位置の展開", `ps -o pid,comm -p "$PID"`, Pass, false},
+		// 絶対パスと複合コマンド
+		{"/bin/ps -E", "/bin/ps -E", Deny, false},
+		{"/bin/ps の通す形", "/bin/ps -Ao pid,comm", Pass, false},
+		{"パイプの中", "ps auxe | rg TOKEN", Deny, false},
+		{"&& の後ろ", "echo x && ps -AE", Deny, false},
+
+		// 別のコマンドの引数の ps は見ない
+		{"docker ps", "docker ps -a", Pass, false},
+		{"docker compose ps", "docker compose ps web", Pass, false},
+		{"コミットメッセージ中の言及", `git commit -m "ps -E を deny にした"`, Pass, false},
+	})
+}
+
 func TestEvaluateAnt(t *testing.T) {
 	runEvalCases(t, []evalCase{
 		// 認証・プロファイル変更 → deny
