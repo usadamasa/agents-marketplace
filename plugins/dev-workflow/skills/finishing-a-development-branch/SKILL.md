@@ -66,9 +66,32 @@ commit message は変更の全体を表すものにする。まとめないの�
 push が拒否されたら、原因 (リモートが進んでいる、保護ブランチ、権限) を調べる。force push はユーザーが
 はっきり求めたときだけ。
 
-push の後に `gh pr edit` で本文を直すと、`edited` でも起動する CI が push の run を取り消す。`gh pr checks` は
-取り消された job を fail と出すので、報告の前に `gh run list --branch <feature-branch>` で最新の run の
-conclusion を見る。
+### CI を待つ
+
+push したら、PR の head の commit の run を待つ。待つ対象は commit で決める
+(APPENDIX「PR でなく commit で待つ理由」)。sha は cwd に依らず PR から取る。push の直後は `headRefOid` が
+前の commit を返すことがあるので、push した commit (`git rev-parse HEAD`) と一致するまで取り直す。
+
+```bash
+gh pr view <num> --json headRefOid --jq .headRefOid
+gh run list --commit <sha> --json databaseId,workflowName,status,conclusion,createdAt
+```
+
+1 つの commit に、workflow ごとの run が複数並ぶことがある。出力を上の行から順に当てはめる。
+
+| 出力 | すること |
+| ---- | ---- |
+| `[]` (exit 0) | run がまだ作られていない。30 秒ほど置いて取り直す。5 分たっても `[]` なら、この commit では CI が起動しないとユーザーへ報告し、マージへ進むかはユーザーの判断を待つ |
+| `status` が `completed` でない run がある | そのうち 1 つを `gh run watch <run-id> --exit-status` で待ち、終わったら exit code に依らず一覧を取り直す |
+| どの run も `completed` | 30 秒ほど置いて一覧をもう 1 度取る。run が増えていれば、その一覧で表を当てはめ直す。増えていなければ、workflow ごとに `createdAt` が最も新しい run の `conclusion` を見る。どれも `success` か `skipped` なら通った。それ以外 (`failure`、`cancelled`、`timed_out` など) があれば、その run を落ちたものとして報告する |
+
+`gh pr edit` で本文やラベルを変えた後も、同じ commit の一覧を取り直す (APPENDIX「PR でなく commit で待つ理由」)。
+
+`run_in_background` で待つときは、返った task ID を控え、裏の待ちは 1 本だけにする。自分で終わった待ちは
+止めなくてよい。動いている待ちは、次のときに `TaskStop <task-id>` で止めてから進む。
+
+- 同じブランチへ push し直す前 (手順 6 の 1 の `git push --force-with-lease` を含む)。前の commit の run を待っても、次の commit の結果は分からない
+- PR がマージされた後、または閉じた後
 
 ## 6. PR をマージする
 
@@ -91,7 +114,7 @@ conclusion を見る。
    | exit 0、count が 1、rev-parse の 2 行が同じ | 書き換えない。CI で通った commit がそのままマージされる |
    | それ以外 (base が進んだ、PR の後に commit が増えた、PR の前に push 済みでまとめていない) | 手順 2 (push 済みなので merge)、手順 3 を通し、手順 5 と同じ `git reset --soft origin/<base-branch>` と `git commit` でまとめ、`git push --force-with-lease` する |
 
-   この force push はマージの指示に含まれるので、改めて確かめない。CI の待ち方は手順 6 の 5 で決める。
+   この force push はマージの指示に含まれるので、改めて確かめない。CI の待ち方は手順 6 の 5 で決め、待つときは手順 5 の「CI を待つ」を使う。
 2. cwd が worktree なら `ExitWorktree` の `remove` で抜ける。未マージのコミットを理由に拒否されたら、
    push 済みであることを確かめて `discard_changes: true` で抜ける。自分のセッションの worktree を
    `git worktree remove` で手で消さない (セッションがその worktree を追い続け、ロックが残る)。
@@ -116,7 +139,7 @@ conclusion を見る。
    | 状態 | 実行すること |
    | ---- | ---- |
    | 2 つの設定が `true` で、base に必須チェックがある | `gh pr merge <num> --auto <方式>` |
-   | それ以外 | マージ先のブランチで `git pull --ff-only` し、`gh pr checks <num> --watch` で最新の run が通るのを待ってから `gh pr merge <num> --delete-branch <方式>` |
+   | それ以外 | マージ先のブランチで `git pull --ff-only` し、PR の最新の commit の run が通るのを手順 5 の「CI を待つ」で待ってから `gh pr merge <num> --delete-branch <方式>` |
 
    `--auto` は、必須チェックが通っていなければ auto-merge を付けて CI 待ちを GitHub に任せ、通っていれば
    その場でマージする。必須チェックが無い base や `allow_auto_merge` が無効のリポジトリでは、CI の途中でも
@@ -126,7 +149,7 @@ conclusion を見る。
 
    | 結果 | 報告 |
    | ---- | ---- |
-   | `state` が `MERGED` | マージした。worktree を使っていなければ、マージ先のブランチで `git pull --ff-only` し、ローカルのブランチを `git branch -d` で消す |
+   | `state` が `MERGED` | マージした。裏で CI を待っていれば `TaskStop` で止める。worktree を使っていなければ、マージ先のブランチで `git pull --ff-only` し、ローカルのブランチを `git branch -d` で消す |
    | `autoMergeRequest.mergeMethod` が入っている | auto-merge を設定し、必須チェックの通過を待っている。マージ済みとは書かない |
 
    待っている間に CI が落ちても auto-merge は外れない。直して push すれば、通った時点でマージされる。
@@ -135,3 +158,18 @@ conclusion を見る。
 
 手順 6 の 4 を飛ばして、ほかの PR が base にしているブランチを消すと、GitHub はその PR を retarget せずに閉じる。
 閉じた PR は base を変えられず、reopen もできない ([cli/cli#14223](https://github.com/cli/cli/issues/14223))。
+
+## APPENDIX: PR でなく commit で待つ理由
+
+`gh pr checks <num> --watch` は、PR に付いたチェックが全部終わるまで抜けない。push で新しい run が足されると
+それも待ち続けるので、どの commit を待っているかが決まらない。push のたびに立て直すと、古い待ちが
+マージの後まで残る。新しい commit の run が作られる前に始めると、pending のまま exit 8 で抜けることもある。
+push の後に `gh pr edit` で本文を変えると、`edited` でも起動する CI が push の run を取り消し、同じ commit に
+新しい run を作る。ラベルを足したときも、`labeled` で起動する workflow の run が同じ commit に足される。
+`gh pr checks` は取り消された job を fail と出す。commit の一覧では、取り消された run より新しい run が
+同じ workflow に並ぶので、最も新しい run で判断できる。ただし取り消しから新しい run が作られるまでの間があり、
+`pull_request_target` のように遅れて作られる workflow の run もあるので、通ったと決める前に一覧を 1 度取り直す。
+
+`gh run watch --exit-status` の exit code は、`success` で終われば 0、`failure`、`cancelled`、`skipped` の run と
+存在しない run ID では 1 になる。`skipped` も 1 になるので、通ったかどうかは exit code でなく一覧の `conclusion` で
+決める。
