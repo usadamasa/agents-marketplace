@@ -54,9 +54,9 @@ shim は宣言の無いパッケージにも残るので、`command -v <ツー�
 ## shim を別 cwd から起こすツール
 
 PATH で見つけた実行ファイルを、別 cwd の子プロセスで使い回すツールがある。この形は aqua の shim と
-食い違う。shim は起動時に自分の cwd を遡って `aqua.yaml` を探すため、`<ツール> --version` のように
-リポジトリ内で単発起動する分には通るが、別のツールがその shim を自分の作業ディレクトリ (リポジトリ外の
-キャッシュなど) を cwd にして呼び直すと `aqua failed … command is not found (code 004)` で落ちる。
+食い違う。shim は起動時に自分の cwd を遡って `aqua.yaml` を探す。`<ツール> --version` のように
+リポジトリ内で単発起動する分には通る。別のツールがその shim を、自分の作業ディレクトリ (リポジトリ外の
+キャッシュなど) を cwd にして呼び直すと、`aqua failed … command is not found (code 004)` で落ちる。
 
 具体例は prek (pre-commit 互換) と uv。prek は uv を「prek 実体の隣 → PATH で `<uv> --version` が通る
 最初の uv → prek 管理 → ダウンロード」の順で探す (prek にはパスを名指しする設定・環境変数が無い)。
@@ -64,7 +64,7 @@ PATH にあるのが aqua の shim だと、リポジトリを cwd にした `--
 prek は `~/.cache/prek/repos/<hash>` を cwd に `uv pip install` を実行し、shim がそこから `aqua.yaml` を
 見つけられず 004 になる。
 
-対処は、`.envrc` で uv の実体のディレクトリを PATH へ足し、shim より先に見つかるようにする。
+対処は、`.envrc` で uv の実体のディレクトリを PATH の先頭へ足すこと。すると shim より先に uv の実体が見つかる。
 lazy install 後 (`use_aqua` の呼び出しの後) に置く。
 
 ```bash
@@ -76,7 +76,7 @@ fi
 ```
 
 `aqua which` が失敗すると `uv_bin` は空文字になり、`dirname ""` は `.` を返す。`if` で捕まえないと
-`PATH_add .` が走り、カレントディレクトリを PATH に入れてしまう。バージョンは `aqua.yaml` で固定したまま、
+`.envrc` が `PATH_add .` を実行し、カレントディレクトリを PATH に入れてしまう。バージョンは `aqua.yaml` で固定したまま、
 `use_aqua` の `watch_file aqua.yaml` で PATH も追従する。
 
 採らなかった案は次のとおり。

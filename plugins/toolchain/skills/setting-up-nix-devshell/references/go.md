@@ -4,8 +4,8 @@ SKILL.md の手順に、Go を使うリポジトリで足す判断を置く。
 
 ## devShell の go
 
-- `env.GOTOOLCHAIN = "local"` を置く。go.mod の `go` 行が devShell の go より新しくなったとき、sandbox 内で黙って
-  toolchain を落としに行って x509 で失敗するより「devShell の go が古い」と即座に分かる。代わりに go.mod の
+- `env.GOTOOLCHAIN = "local"` を置く。go.mod の `go` 行が devShell の go より新しくなったとき、go が sandbox 内で
+  toolchain を自動で落としに行って x509 で失敗するより「devShell の go が古い」と即座に分かる。代わりに go.mod の
   `toolchain` 行は devShell の中で効かなくなる (「Go のセキュリティ修正を取り込む」)。
 - バージョンが変わったら、devShell の `go version` が go.mod の `go` 行以上かを見る。nixpkgs の `go_1_XX` の
   patch バージョンは go.mod の `go` 行 (例: `1.26.1`) より古いことがある。
@@ -16,8 +16,9 @@ SKILL.md の手順に、Go を使うリポジトリで足す判断を置く。
 ## nixpkgs に無い Go 製ツール
 
 `buildGoModule` でビルドして devShell に足す。ビルドに使う go は devShell の go とそろえる。per-system の let で
-`go = devGo pkgs;` と `buildGoModule = pkgs.buildGoModule.override { inherit go; };` を 1 回だけ束ね、devShell の
-`packages` と `buildGoModule` を呼ぶ全箇所で共有する。素の `pkgs.buildGoModule` は nixpkgs 既定の go でビルドするので、
+`go = devGo pkgs;` と `buildGoModule = pkgs.buildGoModule.override { inherit go; };` を 1 回だけ束ねる。
+束ねた `go` と `buildGoModule` を、devShell の `packages` と `buildGoModule` を呼ぶ全箇所で共有する。
+素の `pkgs.buildGoModule` は nixpkgs 既定の go でビルドするので、
 そこだけ古い go が残る。ビルドしたバイナリには `go version <パス>` を当てて確かめる。
 次のどれかに当たるツールは、ビルドと CI が通ったまま壊れる。足すたびに当てはまるかを見る。
 
@@ -33,9 +34,11 @@ SKILL.md の手順に、Go を使うリポジトリで足す判断を置く。
   (例: oapi-codegen は生成コードの先頭にバージョンを書く) は生成物に差分を出し、
   CI の「生成後に `git status --porcelain` が空か」の検査を落とす。
   ツールがバージョンを上書きする変数を持っていれば `ldflags` で渡す
-  (oapi-codegen は `ldflags = [ "-X main.noVCSVersionOverride=v${version}" ];`)。生成タスクを走らせて差分ゼロを確かめる。
-- 既定で checkPhase (`go test`) を走らせる。テストがネットワークを使うツールは、ネットワークの無い Linux の
-  build sandbox (CI) では `dial tcp: lookup …` で落ちる。oapi-codegen の `cmd/oapi-codegen` のテストは
+  (oapi-codegen は `ldflags = [ "-X main.noVCSVersionOverride=v${version}" ];`)。
+  生成タスクを実行して、差分が無いことを確かめる。
+- `buildGoModule` は既定で checkPhase (`go test`) を実行する。
+  テストがネットワークを使うツールは、ネットワークの無い Linux の build sandbox (CI) では
+  `dial tcp: lookup …` で落ちる。oapi-codegen の `cmd/oapi-codegen` のテストは
   spec を raw.githubusercontent.com から取るので、これに当たる。macOS は build sandbox が既定で無効なので
   ローカルでは通り、気づけない。
   該当するなら `doCheck = false;` を理由のコメント付きで足す。
@@ -43,8 +46,9 @@ SKILL.md の手順に、Go を使うリポジトリで足す判断を置く。
 ## 自分のモジュールを packages で出すとき
 
 自分のモジュールを flake の `packages` として `buildGoModule` で出しているリポジトリは、依存のバージョンを上げて
-`go.sum` が変わると `vendorHash` がずれ、`nix build` と CI の nix package ジョブが落ちる。依存を上げたら
-`nix build .#default --no-link` を実行し、エラーの `got:` の値で `vendorHash` を付け直して同じ PR に含める。
+`go.sum` が変わると `vendorHash` がずれる。ずれた `vendorHash` では、`nix build` と CI の nix package ジョブが落ちる。
+依存を上げたら `nix build .#default --no-link` を実行し、エラーの `got:` の値で `vendorHash` を付け直して
+同じ PR に含める。
 nixpkgs を上げたときは、`nix build .#default` の後に `go version result/bin/<name>` で配布バイナリの go も見る。
 
 ## Go のセキュリティ修正を取り込む
@@ -88,16 +92,16 @@ Go のセキュリティ修正が出てから、nixpkgs の `go_1_XX` がその�
       pkgs.go_1_27;
   ```
 
-- `sha256` は `systems` に並べた全 system ぶんを `https://go.dev/dl/?mode=json&include=all` から取り、`platform` を
-  キーにした attrset に書く。`pkgs.lib.fakeHash` で得られるのは手元の system の値だけ。CI の system の値が正しいかは
+- `sha256` は、`systems` の全 system ぶんを `https://go.dev/dl/?mode=json&include=all` から取り、`platform` を
+  キーとする attrset に書く。`pkgs.lib.fakeHash` で得られるのは手元の system の値だけ。CI の system の値が正しいかは
   PR の CI が devShell を作れたことで確かめる。
 - 差し替えた go を `buildGoModule` にも渡すリポジトリは、derivation に
   `passthru = { inherit (pkgs.go_1_XX) GOOS GOARCH CGO_ENABLED; };` と
   `meta = { inherit (pkgs.go_1_XX.meta) platforms; };` を足す。無いと `attribute 'CGO_ENABLED' missing` で評価が落ちる。
 - nixpkgs が追いつくと条件が偽になり channel の go に戻るので、その時点で差し替えの分岐ごと消す。修正の内容と
-  外す条件はコメントに書く。外す契機には、そのリポジトリで `flake.lock` を上げる実際の経路
-  (Dependabot の nix PR、update-flake-lock の workflow、手動の更新) を `.github/dependabot.yml` と
-  `.github/workflows` で確かめて書く。
+  外す条件はコメントに書く。外す契機として、そのリポジトリで `flake.lock` を上げる実際の経路
+  (Dependabot の nix PR、update-flake-lock の workflow、手動の更新) を書く。
+  経路は `.github/dependabot.yml` と `.github/workflows` で確かめる。
 - nixpkgs が配るツール (goreleaser、gosec、go-task など) は、devGo を入れても nixpkgs の go でビルドされたまま残る。
   ビルドに使われた go はバイナリごとに `go version <パス>` で見る
   (go 1.26.10 の devShell でも、nixpkgs の gosec 2.29.0 は go1.26.9 でビルドされていた)。作り直すかは、
@@ -109,7 +113,7 @@ Go のセキュリティ修正が出てから、nixpkgs の `go_1_XX` がその�
   `toolchain` 行は置かない (`go` 行と同じになる)。`GOTOOLCHAIN=local` では `toolchain` 行が効かず
   (toolchain を取りに行かない)、`go` 行だけが下限として効く。満たさなければ「症状」の表のエラーで止まる。
   `toolchain` 行だけを上げると、`GOTOOLCHAIN=local` の手元のビルド (devShell の外で PATH の go が
-  `go build` する plugin の hook など) が `go` 行を満たす古い go で黙って通る。
+  `go build` する plugin の hook など) が、`go` 行を満たすが修正を含まない古い go で、エラーなくビルドされる。
 
 ## 症状
 

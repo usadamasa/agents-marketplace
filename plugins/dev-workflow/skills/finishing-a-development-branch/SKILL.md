@@ -120,7 +120,7 @@ conclusion を見る。
 
    `--auto` は、必須チェックが通っていなければ auto-merge を付けて CI 待ちを GitHub に任せ、通っていれば
    その場でマージする。必須チェックが無い base や `allow_auto_merge` が無効のリポジトリでは、CI の途中でも
-   その場でマージするので、`--auto` を付けない (cli/cli#8792)。`--auto` では gh がブランチを消さず、リモートのブランチは
+   その場でマージするので、`--auto` を付けない ([cli/cli#8792](https://github.com/cli/cli/issues/8792))。`--auto` では gh がブランチを消さず、リモートのブランチは
    `delete_branch_on_merge` によってマージ時に GitHub が消す。
 6. `--auto` を付けて実行したら、`gh pr view <num> --json state,autoMergeRequest` で結果を見る。
 
@@ -134,4 +134,4 @@ conclusion を見る。
    落ちてもマージは止まらない。
 
 手順 6 の 4 を飛ばして、ほかの PR が base にしているブランチを消すと、GitHub はその PR を retarget せずに閉じる。
-閉じた PR は base を変えられず、reopen もできない (cli/cli#14223、platform 側の bug で未修正)。
+閉じた PR は base を変えられず、reopen もできない ([cli/cli#14223](https://github.com/cli/cli/issues/14223))。
