@@ -6,6 +6,7 @@ package gh
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/pflag"
@@ -381,6 +382,71 @@ func textOrAssigneeEdit(cl *argrule.Cmdline) bool {
 		fs.Changed("add-assignee") || fs.Changed("remove-assignee") || fs.Changed("add-sub-issue")
 }
 
+// allowLabels は gh pr edit で確認なしに付け外ししてよいラベル。
+// claude-review は CI の Claude による PR レビュー (claude-review.yml) を起こす。
+var allowLabels = []string{"claude-review"}
+
+// allowLabelEdit は allowLabels のラベルを 1 つ付けるか外すかだけの gh pr edit なら、
+// 対象の位置引数 (書かない形は空文字) と true を返す。--add-label / --remove-label の
+// どちらか一方を 1 回だけ、値をラベル 1 つで渡す形に限る。ほかのラベルの併記 (カンマ区切り・
+// 複数指定) と、-R / --repo 以外のフラグが付く形は ParseStrict の解析か値の比較で外れる。
+func allowLabelEdit(cl *argrule.Cmdline) (target string, ok bool) {
+	if cl.Args[0] != "gh" {
+		return "", false
+	}
+	fs, pos, ok := argrule.ParseStrict(cl.Args[1:], func(fs *pflag.FlagSet) {
+		fs.StringP("repo", "R", "", "")
+		fs.StringArray("add-label", nil, "")
+		fs.StringArray("remove-label", nil, "")
+	})
+	if !ok || len(pos) < 2 || len(pos) > 3 || pos[0] != "pr" || pos[1] != "edit" {
+		return "", false
+	}
+	add, _ := fs.GetStringArray("add-label")
+	remove, _ := fs.GetStringArray("remove-label")
+	labels := append(add, remove...)
+	if len(labels) != 1 || !slices.Contains(allowLabels, labels[0]) {
+		return "", false
+	}
+	if len(pos) == 3 {
+		target = pos[2]
+	}
+	return target, true
+}
+
+func allowLabelOnly(cl *argrule.Cmdline) bool {
+	_, ok := allowLabelEdit(cl)
+	return ok
+}
+
+// allowLabelTargetConfirmed は allowLabels の付け外しを確認なしで通してよい対象か。
+//
+// 番号・URL (と gh が番号として読む #<n>) で指した PR は、自分が作成したと確定したときに限る。
+// 作成者の照会は verb の直後に置いた番号・URL だけを読むので、-R を手前に置く形や
+// フラグの後ろに置く形は確定せず外れる。
+//
+// 対象を書かない形 (今のブランチの PR) とブランチ名で指す形は作成者を照会できない。
+// 対象がプロジェクトのリポジトリだと確定したときに限って通す。GH_REPO の代入や cd を挟む
+// 形は照会が止まり、別リポジトリの -R は一致せず、どちらも外れる。
+func allowLabelTargetConfirmed(cl *argrule.Cmdline) bool {
+	target, _ := allowLabelEdit(cl)
+	if target == "" || isBranchName(target) {
+		return inProject(cl)
+	}
+	return authoredBySelf(cl)
+}
+
+// isBranchName は gh が番号・URL として読みえない、ブランチ名とみなしてよい対象か。
+// gh は # を外して strconv.Atoi が受け付ける値 (+77 など) を番号として読むので、
+// 符号・#・: を含む値と Atoi が受け付ける値はブランチ名から外し、作成者の照会へ回す。
+func isBranchName(target string) bool {
+	if strings.ContainsAny(target, "#:") || strings.HasPrefix(target, "+") || strings.HasPrefix(target, "-") {
+		return false
+	}
+	_, err := strconv.Atoi(target)
+	return err != nil
+}
+
 // subIssueAddOnly は issue への sub-issue の登録だけの gh issue edit か。
 // 他人の issue でも deny にせず ask に残すため、OthersRules の事前条件で使う
 // (gh api の登録が他人の issue で ask になるのと揃える)。
@@ -456,6 +522,15 @@ var Rules = &argrule.Group{
 			Rule: argrule.Check{Desc: "gh pr | issue edit <target> --title | --body | --body-file | --add-assignee | --remove-assignee (issue は --add-sub-issue も)", Fn: textOrAssigneeEdit},
 			Cond: authoredBySelf,
 			Note: "自分が作成したもの",
+		},
+		// claude-review は付けると CI が PR をレビューし、書き終えると外すラベル。peer の
+		// セッションが自分の PR のレビューを頼めるよう、付け外しだけを確認なしで通す。
+		// allow は OthersRules の deny より先に評価されるので、対象を確定できない形は
+		// ここで外し、他人の PR は deny、それ以外は ask へ落とす。
+		argrule.When{
+			Rule: argrule.Check{Desc: "gh pr edit [<target>] --add-label | --remove-label " + strings.Join(allowLabels, " | ") + " (ラベル 1 つだけで、ほかのフラグを伴わない。-R は可)", Fn: allowLabelOnly},
+			Cond: allowLabelTargetConfirmed,
+			Note: "番号・URL は自分が作成したもの、対象なし・ブランチ名はプロジェクトのリポジトリのもの",
 		},
 		// -X GET / --method GET を明示した gh api は read-only。この形の -f/-F/--field は
 		// リクエストボディではなく query parameter になるため、下の「非 GET 判定」から外す
