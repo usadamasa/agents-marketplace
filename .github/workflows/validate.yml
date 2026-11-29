@@ -135,12 +135,23 @@ jobs:
           cache-dependency-path: plugins/${{ matrix.plugin }}/go.*
       - run: bats "plugins/${{ matrix.plugin }}/tests"
 
+  # claude-review.yml が base から読む script のテスト
+  claude-review-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends bats
+      - run: bats .github/claude-review/tests
+
   # Branch Ruleset の required status check にはこのジョブだけを登録する
   ci-status-check:
     needs:
       - actions-lock
       - bats-test
       - changes
+      - claude-review-test
       - go-test
       - validate
     if: always()
