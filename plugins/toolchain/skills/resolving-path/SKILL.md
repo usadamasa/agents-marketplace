@@ -41,12 +41,15 @@ direnv status
 
 1. 未許可なら `direnv allow` を前置きなしで実行する。許可を付けるだけで、Bash の環境はまだ変わらない。
    direnv の `whitelist.prefix` で許可済みにしている場所 (その配下の worktree を含む) では、この手順は要らない
-2. 作業ディレクトリ内のサブディレクトリへ `cd` する (`cd cmd` など)
+2. 作業ディレクトリ内のサブディレクトリへ `cd` する (`cd cmd` など)。この手順は、`settings.json` に CwdChanged の
+   hook が 1 つ以上あることを前提にする (何もしない hook で足りる)。plugin だけに登録した CwdChanged は
+   発火しないので、無ければ settings に足してセッションを起こし直す
 3. 別の Bash 呼び出しで `cd ..` する
 4. 別の Bash 呼び出しで `env | rg '^DIRENV_DIR='` を実行し、`-<cwd のリポジトリか worktree>` を指すのを確かめる。
-   前のディレクトリを指すなら hook がまだ評価している。同じコマンドを別の Bash 呼び出しで実行し直して待つ。
-   `sleep` を挟んで待つ形は使わない (Bash ツールが foreground の `sleep` を止める)。同じリポジトリのまま `.envrc` や
-   `flake.lock` を変えたときは `DIRENV_DIR` が初めから cwd を指すので、5 の結果で確かめる
+   CwdChanged の hook は `cd` を待たせないので、hook が書き終える前の Bash 呼び出しには env が届かない。
+   前のディレクトリを指すか `DIRENV_DIR` が無いなら hook がまだ評価している。
+   同じコマンドを別の Bash 呼び出しで実行し直して待つ。`sleep` を挟んで待つ形は使わない (Bash ツールが
+   foreground の `sleep` を止める)。同じリポジトリのまま `.envrc` や `flake.lock` を変えたときは `DIRENV_DIR` が初めから cwd を指すので、5 の結果で確かめる
 5. `which -a <tool>` の先頭がリポジトリの固定した場所 (`…/aquaproj-aqua/bin/` か `/nix/store/…`) を指すのを
    確かめる (ツール自身の `--version` でもよい)。`command -v` は zsh のコマンドハッシュが古いまま残ると、
    PATH が変わった後も前の場所を返すので、判定に使わない
@@ -122,6 +125,8 @@ hook の timeout は plugin の `hooks/hooks.json` で 15 秒にしてあり、�
 作業ディレクトリの外へ `cd` すると、Claude Code は cwd をプロジェクトへ戻し、CwdChanged は再発火しない。
 hook の入力では戻し先が `cwd`、`cd` の行き先が `new_cwd` に入るので、hook は `cwd` の方で評価する。
 EnterWorktree / ExitWorktree は cwd を変えるが CwdChanged を起こさない。worktree へ入った後の `cd` 2 回はこのため。
+plugin の `hooks.json` だけに登録した CwdChanged の hook は発火せず、settings に CwdChanged の hook が 1 つでもあると
+plugin の分も発火する (Claude Code 2.1.332 での実測)。「`.envrc` を反映させる」の 2 の前提はこのため。
 
 PATH の解決はリポジトリごとの `.envrc` に閉じる。
 
