@@ -45,6 +45,6 @@ while IFS= read -r chunk || [ -n "$chunk" ]; do
     emit "$pending" 1
   fi
   pending=$chunk
-done < <(base64 < "$png" | tr -d '\n' | fold -w 4096)
+done < <(base64 < "$png" | tr -d '\n' | fold -w 2048)
 emit "$pending" 0
 printf '\n%s\n' "$png"
