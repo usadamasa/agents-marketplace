@@ -109,7 +109,8 @@ Bash の timeout を 600000 (10 分) にする。途中で打ち切られると�
 | `stray_branches[]` | 触らなかった stray ブランチの名前 |
 
 `branches[].status` は `rebased`・`up_to_date`・`skipped`・`needs_manual` のどれかになる。
-`skipped` の `reason` は `operation_in_progress` (rebase などが途中)・`worktree_missing`・`no_local_branch` で、どれも触っていない。
+`skipped` の `reason` は `operation_in_progress` (rebase などが途中)・`worktree_missing`・`no_local_branch` で、
+どれも触っていない。
 `needs_manual` の `reason` ごとの扱いは次のとおり。
 
 | reason | 状態 | 次の手 |

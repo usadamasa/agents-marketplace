@@ -114,7 +114,8 @@ CI・lint・テスト・保守用の docs は `area: dev` にまとめる。
 README と実装のどちらにも残っていない機能は廃止した機能として扱い、area を作らない。
 area の表は「area」と「含むもの」の列で作り、案を利用者に見せて合意を取る。
 
-決めた area の表と廃止した機能の列挙は、repo の `AGENTS.md`、`CLAUDE.md`、`.claude/CLAUDE.md`、`.claude/skills/<name>/SKILL.md` のどれかに置く。
+決めた area の表と廃止した機能の列挙は、repo の `AGENTS.md`、`CLAUDE.md`、`.claude/CLAUDE.md`、
+`.claude/skills/<name>/SKILL.md` のどれかに置く。
 指示ファイルを `AGENTS.md`・`CLAUDE.md`・`.claude/CLAUDE.md` のうち 1 つだけ持つ repo では、その 1 つに置く。
 この skill の「issue にラベルを付ける」の手順 3 が、そこを読む。
 

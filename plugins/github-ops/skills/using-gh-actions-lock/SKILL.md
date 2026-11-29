@@ -91,11 +91,13 @@ actions-lock:
 - 拡張の install は public な `github/gh-actions-lock` を取得するだけなので `github.token` で足りる。
   `--verify` は lockfile に載った pin を 1 件ずつ上流と照合しに行くため、依存先に private リポジトリの
   action や composite があると `github.token` では読めない。読めるトークン (リポジトリを横断して読める
-  GitHub App token など、そのリポジトリの運用に合わせたもの) を別のステップで作り、verify の `GH_TOKEN` をそちらに差し替える。
+  GitHub App token など、そのリポジトリの運用に合わせたもの) を別のステップで作り、
+  verify の `GH_TOKEN` をそちらに差し替える。
 - 拡張のバージョンは `--pin` で固定し、`gh extension list` で見たローカルのバージョンと揃える。
 - 自分のリポジトリが多いなら、install と検証のステップを共有の composite action にまとめて各リポジトリから `uses:` で呼べる。
   そのときは拡張のバージョンの固定を composite 側が持ち、`--relock` で各リポジトリの記録を進める。
-  勤務先など他者のリポジトリからは、個人の composite action を `uses:` でもコメントでも参照しない (個人のアカウント名がそのコードに残る)。
+  勤務先など他者のリポジトリからは、個人の composite action を `uses:` でもコメントでも
+  参照しない (個人のアカウント名がそのコードに残る)。
 - `@main` で参照しても、`gh actions-lock` が lockfile に commit を記録し、ランナーがその commit で実行する。
   参照先の更新を取り込むときは `gh actions-lock --relock` で記録を進める。
 - lockfile そのものはランナーが実行時に検証する。CI の job が拾うのはその手前のずれで、
@@ -135,7 +137,8 @@ lockfile の schema バージョン (`version:` 行) は拡張のバージョン
 1. `gh extension upgrade actions-lock` でローカルの拡張を上げ、`gh extension list` でバージョンを確かめる。
 2. `gh actions-lock` を 1 回実行する。`Upgraded lockfile schema` と出て、差分は `version:` 行だけになる。
 3. 共有 composite が同じバージョンを入れるようになっていれば、`gh actions-lock --relock` で
-   composite の記録を今の commit へ進める。composite だけ進めて lockfile の schema を直さないと、次に誰かが書き込んだときに無関係な差分が混ざる。
+   composite の記録を今の commit へ進める。composite だけ進めて lockfile の schema を直さないと、
+   次に誰かが書き込んだときに無関係な差分が混ざる。
 4. `gh actions-lock --verify` が通ることを確かめる。
 
 ## 上流で pin が動いたとき
