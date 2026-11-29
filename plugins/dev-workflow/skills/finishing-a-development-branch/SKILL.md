@@ -88,7 +88,7 @@ conclusion を見る。
    | 状態 | すること |
    | ---- | ---- |
    | 変更が大きく、commit ごとに読ませるためにまとめていない PR | 書き換えない。未 push の commit があれば push する |
-   | exit 0、count が 1、rev-parse の 2 行が同じ | 書き換えない。CI で通った commit がそのままマージされる |
+   | exit 0、count が 3 以下、rev-parse の 2 行が同じ | 書き換えない。CI で通った commit がそのままマージされる |
    | それ以外 (base が進んだ、PR の後に commit が増えた、PR の前に push 済みでまとめていない) | 手順 2 (push 済みなので merge)、手順 3 を通し、手順 5 と同じ `git reset --soft origin/<base-branch>` と `git commit` でまとめ、`git push --force-with-lease` する |
 
    この force push はマージの指示に含まれるので、改めて確かめない。CI の待ち方は手順 6 の 5 で決める。

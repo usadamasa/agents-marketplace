@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # marketplace.json の相対パス source を 1 つずつ claude plugin validate --strict にかける。
-# marketplace の validate は source のディレクトリが無くても通るので、ここで存在も確かめる。
+# marketplace の validate は source のディレクトリが無くても通るため、ここで存在も確かめる。
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
