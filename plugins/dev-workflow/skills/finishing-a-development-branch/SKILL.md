@@ -122,6 +122,10 @@ gh run list --commit <sha> --json databaseId,workflowName,status,conclusion,crea
 2. cwd が worktree なら `ExitWorktree` の `remove` で抜ける。未マージのコミットを理由に拒否されたら、
    push 済みであることを確かめて `discard_changes: true` で抜ける。自分のセッションの worktree を
    `git worktree remove` で手で消さない (セッションがその worktree を追い続け、ロックが残る)。
+   `Another Claude Code session (process N) is running in this worktree` で拒否されたら、その worktree を cwd にする
+   別のプロセスが居る。commit や push の後に hook が裏で起こすプロセス (セキュリティレビューなど) は十数秒で終わるので、
+   `sleep 20` を `run_in_background` で実行し、終わりの通知を受けてから同じ `remove` を呼び直す。3 回拒否されたら、
+   `keep` で抜けず、拒否の文に出た process の番号を添えて依頼元へ返す。
 3. 別のセッションの worktree が同じブランチを checkout していれば、マージ先のブランチから
    `git worktree remove <path>` で外す。残っていると `--delete-branch` のローカルのブランチ削除で落ちる。
 4. `gh pr list --base <branch> --state open` で、このブランチを base にしている PR を探す。あれば
