@@ -2,7 +2,7 @@
 name: maintaining-in-repo-plugins
 description: >-
   この marketplace の `plugins/<name>/` に置いた plugin を変えるとき、
-  skill を `plugins/<name>/skills/` へ移すとき、plugin を足すときに使う。
+  skill を `plugins/<name>/skills/` へ移すとき、plugin を足す・消すときに使う。
 ---
 
 # maintaining-in-repo-plugins
@@ -43,6 +43,10 @@ skill の本文・references・scripts・`plugin.json` の description のどれ
 3. README の「plugin 一覧」の表に行を足す。置き場の列は `[plugins/<name>](plugins/<name>)` にする。
 4. 名前が他の marketplace の plugin と重ならないか確かめる (`github` は公式 marketplace に同名がある)。
    同名の plugin を両方有効にすると、skill の `<plugin>:` 名前空間がぶつかる。
+5. CLAUDE.md の area の表に `area: <name>` の行を足す。ラベルの作り方は github-ops:labeling-github-issues に従い、
+   宣言を足して apply する作業は gh-manage を cwd にした peer へ依頼する (agents-daemon:peer-sessions)。
+6. PR には種類 `enhancement` と `area: <name>` を付ける。apply の前に PR を作ったら、ラベルができてから
+   `gh pr edit --add-label` で足す。
 
 ## plugin を消すとき
 
@@ -53,6 +57,10 @@ skill の本文・references・scripts・`plugin.json` の description のどれ
    workflow の分岐は直さなくてよい (対象の決め方は `validate.yml` の `changes` ジョブのコメントにある)。
    workflow のコメントやほかの plugin の skill に残った名指しも、この検索で拾う。
 5. PR 本文に、install していた利用者がマージ後に実行する `claude plugin uninstall <name>@usadamasa` を書く。
+6. CLAUDE.md の area の表から `area: <name>` の行を外し、表の下の「廃止した plugin」へ名前を足す。
+   ラベルの扱いは github-ops:labeling-github-issues に従い、宣言から外す作業は gh-manage を cwd にした peer へ
+   依頼する (agents-daemon:peer-sessions)。
+7. PR には種類 `refactor` と `area: marketplace` を付ける。消す plugin の area は付けない。
 
 ## 検査
 
