@@ -593,6 +593,51 @@ func TestEvaluateGh(t *testing.T) {
 		{"pr edit --add-label (allowlist 対象外)", "gh pr edit 5 --add-label bug", Ask, false},
 		{"issue create (allowlist 対象外)", "gh issue create --title t --body b", Ask, false},
 
+		// pr edit: CI のレビューを頼むラベル claude-review を単独で付ける・外すだけの形は通す
+		// 番号・URL で指した PR は、自分のものと確定したときだけ通す
+		{"pr edit 番号に claude-review", "gh pr edit 5 --add-label claude-review", Pass, true},
+		{"pr edit URL に claude-review", "gh pr edit https://github.com/o/r/pull/5 --add-label claude-review", Pass, true},
+		{"pr edit -R で claude-review", "gh pr edit 5 -R o/r --add-label claude-review", Pass, true},
+		{"pr edit --add-label= で claude-review", "gh pr edit 5 --add-label=claude-review", Pass, true},
+		{"pr edit 番号から claude-review を外す", "gh pr edit 5 --remove-label claude-review", Pass, true},
+		{"pr edit -R で claude-review を外す", "gh pr edit 5 -R o/r --remove-label claude-review", Pass, true},
+		// 照会できない・照会が効かない置き方は ask
+		{"pr edit 照会できない PR に claude-review", "gh pr edit 999 --add-label claude-review", Ask, false},
+		{"pr edit -R を番号の前に置いて他人の PR に claude-review", "gh pr edit -R o/r 77 --add-label claude-review", Ask, false},
+		{"pr edit 番号をフラグの後ろに置いて他人の PR に claude-review", "gh pr edit --add-label claude-review 77", Ask, false},
+		{"pr edit -R に URL を渡して他人の PR から claude-review を外す", "gh pr edit 77 -R https://github.com/o/r --remove-label claude-review", Ask, false},
+		{"pr edit #番号で claude-review", "gh pr edit '#77' --add-label claude-review", Ask, false},
+		// 対象なし・ブランチ名はプロジェクトのリポジトリと確定したときだけ通す。
+		// ここではプロジェクトを設定しないので ask (通る形は TestEvaluateGhReviewLabelInProject)
+		{"pr edit プロジェクト外で対象なしの claude-review", "gh pr edit --add-label claude-review", Ask, false},
+		{"pr edit プロジェクト外でブランチに claude-review", "gh pr edit feature-x --remove-label claude-review", Ask, false},
+		{"pr edit --remove-label= で claude-review を外す", "gh pr edit 5 --remove-label=claude-review", Pass, true},
+		// 他人の PR は claude-review でも deny のまま
+		{"他人の PR に claude-review", "gh pr edit 77 --add-label claude-review", Deny, false},
+		{"URL で他人の PR に claude-review", "gh pr edit https://github.com/o/r/pull/77 --add-label claude-review", Deny, false},
+		{"dependabot の PR に claude-review", "gh pr edit 501 --add-label claude-review", Deny, false},
+		{"他人の PR から claude-review を外す", "gh pr edit 77 --remove-label claude-review", Deny, false},
+		{"-R で他人の PR から claude-review を外す", "gh pr edit 77 -R o/r --remove-label claude-review", Deny, false},
+		// 別のラベル、ほかのラベルの併記、ほかのフラグが付く形は今の判定のまま
+		{"pr edit 別のラベル", "gh pr edit 5 --add-label claude-reviewer", Ask, false},
+		{"pr edit 別のラベルを外す", "gh pr edit 5 --remove-label claude-reviewer", Ask, false},
+		{"pr edit claude-review とほかのラベルをカンマで併記", "gh pr edit 5 --add-label claude-review,bug", Ask, false},
+		{"pr edit 外すラベルをカンマで併記", "gh pr edit 5 --remove-label bug,claude-review", Ask, false},
+		{"pr edit --add-label の複数指定", "gh pr edit 5 --add-label claude-review --add-label bug", Ask, false},
+		{"pr edit claude-review の重複指定", "gh pr edit 5 --add-label claude-review --add-label claude-review", Ask, false},
+		{"pr edit --remove-label の複数指定", "gh pr edit 5 --remove-label claude-review --remove-label bug", Ask, false},
+		{"pr edit claude-review の付与と除去を同時に", "gh pr edit 5 --add-label claude-review --remove-label claude-review", Ask, false},
+		{"pr edit claude-review に --remove-label", "gh pr edit 5 --add-label claude-review --remove-label bug", Ask, false},
+		{"pr edit claude-review を外すのに --add-label", "gh pr edit 5 --remove-label claude-review --add-label bug", Ask, false},
+		{"pr edit claude-review に --title", "gh pr edit 5 --add-label claude-review --title changed", Ask, false},
+		{"pr edit claude-review を外すのに --body", "gh pr edit 5 --remove-label claude-review --body changed", Ask, false},
+		{"pr edit claude-review に --add-reviewer", "gh pr edit 5 --add-label claude-review --add-reviewer someone", Ask, false},
+		{"pr edit claude-review に --attach", "gh pr edit 5 --add-label claude-review --attach ./a.png", Ask, false},
+		{"pr edit claude-review に複数の対象", "gh pr edit 5 6 --add-label claude-review", Ask, false},
+		{"issue edit に claude-review は対象外", "gh issue edit 42 --add-label claude-review", Ask, false},
+		{"issue edit から claude-review を外すのは対象外", "gh issue edit 42 --remove-label claude-review", Ask, false},
+		{"pr edit claude-review の後に改行で別の書き込み", "gh pr edit 5 --add-label claude-review\ngh pr merge 5 --squash", Ask, false},
+
 		// --attach (gh 2.100.0) はローカルのファイルを GitHub へ上げるので allow から外す
 		{"pr create --attach", "gh pr create --title t --body b --attach ./login.png", Ask, false},
 		{"pr create --attach=path", "gh pr create --attach=./login.png", Ask, false},
@@ -705,6 +750,29 @@ func projectScope(t *testing.T) {
 	ghauthor.SetProjectDir(dir)
 	ghauthor.SetWorkdir(dir)
 	t.Cleanup(func() { ghauthor.SetProjectDir(""); ghauthor.SetWorkdir("") })
+}
+
+// 対象を書かない・ブランチ名で指す claude-review の付け外しは、作成者を照会できないので、
+// 対象がプロジェクトのリポジトリだと確定したときだけ通す。プロジェクトは remote の無い
+// リポジトリなので、-R で別のリポジトリを指した形は確定せず ask になる。
+func TestEvaluateGhReviewLabelInProject(t *testing.T) {
+	stubAuthorship(t)
+	projectScope(t)
+	runEvalCases(t, []evalCase{
+		{"対象なしで claude-review を付ける", "gh pr edit --add-label claude-review", Pass, true},
+		{"対象なしで claude-review を外す", "gh pr edit --remove-label claude-review", Pass, true},
+		{"ブランチに claude-review を付ける", "gh pr edit feature-x --add-label claude-review", Pass, true},
+		{"ブランチから claude-review を外す", "gh pr edit feature/x --remove-label claude-review", Pass, true},
+		{"対象なしで -R を付ける", "gh pr edit --repo=o/r --add-label claude-review", Ask, false},
+		{"ブランチに -R を付ける", "gh pr edit feature-x -R o/r --add-label claude-review", Ask, false},
+		{"対象なしでほかのラベルを併記", "gh pr edit --add-label claude-review,bug", Ask, false},
+		{"番号は作成者の照会で決める", "gh pr edit 77 --add-label claude-review", Deny, false},
+		{"照会できない番号はプロジェクトでも ask", "gh pr edit 999 --add-label claude-review", Ask, false},
+		// gh が番号として読みうる形はブランチ名として扱わない
+		{"符号付きの番号は ask", "gh pr edit +77 --add-label claude-review", Ask, false},
+		{"# を含む対象は ask", "gh pr edit o/r#77 --add-label claude-review", Ask, false},
+		{"# 付きの符号付き番号は ask", "gh pr edit '#+77' --remove-label claude-review", Ask, false},
+	})
 }
 
 // GHPRWriteOptIn は ask を pass へ格上げしてよい PR 操作だけを true にする。

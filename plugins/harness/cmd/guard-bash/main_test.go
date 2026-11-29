@@ -305,6 +305,61 @@ func TestRunWithGHPRWritesOptIn(t *testing.T) {
 	}
 }
 
+// claude-review の付け外しは opt-in が無くても通る。対象を書かない形は、gh の対象と
+// hook の照会が食い違う形 (GH_REPO の代入、cd を挟む形、別リポジトリの -R) で ask に残る。
+func TestRunReviewLabel(t *testing.T) {
+	t.Setenv(ghPRWritesKey, "")
+	t.Setenv(ghIssueWritesKey, "")
+	stubAuthorship(t, "octocat", map[string]string{
+		"pr 5":  "octocat",
+		"pr 77": "someone-else",
+	})
+
+	tests := []struct {
+		name    string
+		command string
+		// want が空なら「出力なし = 通過」を期待する
+		want string
+	}{
+		{name: "自分の PR に付ける", command: "gh pr edit 5 --add-label claude-review"},
+		{name: "対象なしで付ける", command: "gh pr edit --add-label claude-review"},
+		{name: "ブランチから外す", command: "gh pr edit feature-x --remove-label claude-review"},
+		{name: "プロジェクトの -R で付ける", command: "gh pr edit -R owner/repo --add-label claude-review"},
+		{name: "他人の PR は deny", command: "gh pr edit 77 --add-label claude-review", want: `"permissionDecision":"deny"`},
+		{name: "別リポジトリの -R は ask", command: "gh pr edit -R other/repo --add-label claude-review", want: `"permissionDecision":"ask"`},
+		{name: "GH_REPO の代入で対象なしは ask", command: "GH_REPO=other/repo gh pr edit --add-label claude-review", want: `"permissionDecision":"ask"`},
+		{name: "GH_REPO の代入で番号は ask", command: "GH_REPO=other/repo gh pr edit 5 --add-label claude-review", want: `"permissionDecision":"ask"`},
+		{name: "cd を挟んだ対象なしは ask", command: "cd /other-repo && gh pr edit --add-label claude-review", want: `"permissionDecision":"ask"`},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			projectDir := t.TempDir()
+			t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+			t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+			initRepo(t, projectDir, map[string]string{"origin": projectRemote})
+			t.Setenv("CLAUDE_PROJECT_DIR", projectDir)
+			t.Setenv("HOME", t.TempDir())
+
+			in := `{"tool_name":"Bash","cwd":"` + projectDir + `","tool_input":{"command":"` + tc.command + `"}}`
+			var out strings.Builder
+			if err := run(strings.NewReader(in), &out); err != nil {
+				t.Fatalf("run() = %v, want nil", err)
+			}
+			got := out.String()
+			if tc.want == "" {
+				if got != "" {
+					t.Errorf("出力なしを期待したが %q", got)
+				}
+				return
+			}
+			if !strings.Contains(got, tc.want) {
+				t.Errorf("出力に %q が含まれない: %q", tc.want, got)
+			}
+		})
+	}
+}
+
 // opt-in が有効なプロジェクトでは gh の issue 書き込み操作が ask をスキップする。
 // PR 用のキーでは issue が通らないこと (キーの独立性) もここで押さえる。
 func TestRunWithGHIssueWritesOptIn(t *testing.T) {
