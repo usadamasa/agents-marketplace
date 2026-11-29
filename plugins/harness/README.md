@@ -15,6 +15,7 @@ Claude Code のハーネス自体を運用する skill と hook をまとめた 
 | guard-home-dir | PreToolUse (Read・Edit・Write・Glob・Grep・NotebookEdit・Bash) | ホーム配下の許していない置き場へのアクセスを deny する |
 | guard-bash | PreToolUse (Bash) | Bash のコマンドを構文解析し、破壊的な操作と、sandbox の外で動くはずのコマンドが sandbox 内に落ちる形を deny / ask にする |
 | guard-optin-env.sh | PreToolUse (Write・Edit・Bash) | gh の書き込みの opt-in キーをプロジェクトの settings へ書く操作を deny する |
+| exitworktree-wait | PreToolUse (ExitWorktree) | remove の前に、worktree を使う自分の hook の裏のプロセスが終わるまで待ち (上限 90 秒)、ほかのセッションが居れば何が居るかを返して deny する |
 | build-guards.sh・build-analyze-tokens.sh | SessionStart | Go のバイナリを、ソースが変わったときだけビルドする |
 
 取り込んだ skill と移植したコードの出典は [NOTICE.md](NOTICE.md) にある。
@@ -25,7 +26,7 @@ claude plugin install harness@usadamasa
 
 ## 前提
 
-Go・jq・git が要る。guard-bash・guard-home-dir・analyze-tokens は、SessionStart hook が
+Go・jq・git が要る。guard-bash・guard-home-dir・exitworktree-wait・analyze-tokens は、SessionStart hook が
 `~/.claude/plugins/data/harness-usadamasa/bin/` へビルドする。
 
 ## guard が止めるとき

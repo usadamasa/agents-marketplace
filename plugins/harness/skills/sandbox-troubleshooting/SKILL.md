@@ -40,6 +40,7 @@ Bash は原則 sandbox (Seatbelt) 内で動き、`sandbox.excludedCommands` の�
 | リポジトリのツールが `command not found` | sandbox ではなく、Bash の環境から direnv の env が外れた | PATH を解決する skill に従う |
 | `PreToolUse:<ツール名> hook error:` の後に deny の理由の文が続く | guard hook (sandbox とは別の層) | 理由の文に従う |
 | `EnterWorktree` の後、git を含むコマンドが `a worktree-isolated session's git operations must target its own worktree` で拒否される | Claude Code 本体の worktree 隔離 (sandbox・guard とは別の層)。git と同じコマンドに、`$HOME` 以外の変数展開か、`eval` `complete` だけの引数 (grep のパターンでも) がある | git の引数は字面どおりに書き、変数展開や `eval` `complete` だけの引数を含む文は git と別の Bash 呼び出しに分ける。パスは `$TMPDIR` でなく cwd 相対の `./tmp` で書く |
+| `ExitWorktree` の remove が `harness (exitworktree-wait):` で始まる文で deny される | exitworktree-wait hook (sandbox とは別の層)。worktree を cwd にする別の Claude Code のプロセスが登録にあり、自分の hook の裏のプロセスとは見分けられなかった | 文に並んだ pid と根拠を利用者へ伝え、そのセッションを終えてもらうか `action: "keep"` で戻る |
 | ホーム配下のディレクトリで、Read などのツールと `find` `du` `tree` `ls -R` だけ deny される | guard-home-dir hook (sandbox とは別の層)。許すのは cwd と `~/.claude` と、guard-home-dir.yaml に書いたディレクトリだけ | 対象のディレクトリを guard-home-dir.yaml に足すよう、ユーザーに頼む (場所と書き方は deny の文言にある)。足さないなら `ls -l` と `rg -n` で読む。サイズは `ls -l` の合計で足りる |
 
 sandbox 起因の失敗は再現性がある。リトライで通ったなら、実行し直した形がたまたま照合に一致しただけで原因は残っている。

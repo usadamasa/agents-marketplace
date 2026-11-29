@@ -1,6 +1,6 @@
 #!/bin/bash
 # build-guards.sh [--if-stale]
-# guard-bash と guard-home-dir を ${CLAUDE_PLUGIN_DATA}/bin/ へ建てる。
+# guard-bash と guard-home-dir と exitworktree-wait を ${CLAUDE_PLUGIN_DATA}/bin/ へ建てる。
 #
 # 置き場を plugin の data にするのは、plugin の update で ${CLAUDE_PLUGIN_ROOT} が変わっても残り、
 # SessionStart hook (Bash tool の sandbox の外で動く) から書けるため。
@@ -18,7 +18,7 @@ SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 readonly SCRIPT_DIR
 PLUGIN_ROOT=$(cd "$SCRIPT_DIR/.." && pwd)
 readonly PLUGIN_ROOT
-readonly GUARDS="guard-bash guard-home-dir"
+readonly GUARDS="guard-bash guard-home-dir exitworktree-wait"
 
 if_stale=false
 case "${1:-}" in

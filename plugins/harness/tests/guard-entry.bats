@@ -48,8 +48,8 @@ pre_tool_use_hook() {
   [[ "$output" == *'hooks/guard-optin-env.sh'* ]]
 }
 
-@test "hooks.json: PreToolUse の hook はすべて timeout 10 秒で、失敗したら止める" {
-  run jq -e '[.hooks.PreToolUse[].hooks[]] | length == 3
+@test "hooks.json: PreToolUse の guard はすべて timeout 10 秒で、失敗したら止める" {
+  run jq -e '[.hooks.PreToolUse[] | select(.matcher != "ExitWorktree") | .hooks[]] | length == 3
     and all(.type == "command" and .timeout == 10 and .onFailure == "block")' "$HOOKS_JSON"
   [ "$status" -eq 0 ]
 }

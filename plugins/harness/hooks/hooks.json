@@ -1,5 +1,5 @@
 {
-  "description": "セッションの開始時に Go のバイナリを plugin の data ディレクトリへ建て (ソースが変わったときだけ)、PreToolUse で guard を当てる。guard の hook は失敗したら止める",
+  "description": "セッションの開始時に Go のバイナリを plugin の data ディレクトリへ建て (ソースが変わったときだけ)、PreToolUse で guard を当てる。guard の hook は失敗したら止める。ExitWorktree の remove の前に、worktree を使う裏のプロセスが終わるのを待つ",
   "hooks": {
     "SessionStart": [
       {
@@ -37,6 +37,16 @@
             "command": "CLAUDE_PLUGIN_DATA=\"${CLAUDE_PLUGIN_DATA}\" \"${CLAUDE_PLUGIN_ROOT}/hooks/guard-entry.sh\" guard-bash",
             "timeout": 10,
             "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "ExitWorktree",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "CLAUDE_PLUGIN_DATA=\"${CLAUDE_PLUGIN_DATA}\" \"${CLAUDE_PLUGIN_ROOT}/hooks/exitworktree-wait.sh\"",
+            "timeout": 120
           }
         ]
       },
