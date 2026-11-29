@@ -138,9 +138,9 @@ func TestIntersects(t *testing.T) {
 }
 
 func TestFlipY(t *testing.T) {
-	// 主ディスプレイ 1470x956 で実測した対応関係｡
+	// 主ディスプレイ 1470x956 で実測した対応関係。
 	// CGWindowList が返す Finder ウィンドウ (y=284, height=599) は
-	// cleanshot://capture-area では y=73 になる｡
+	// cleanshot://capture-area では y=73 になる。
 	const screenHeight = 956
 	tests := []struct {
 		name   string
@@ -163,7 +163,7 @@ func TestFlipY(t *testing.T) {
 }
 
 func TestFlipYIsInvolution(t *testing.T) {
-	// 反転を 2 回かけると元に戻る｡
+	// 反転を 2 回かけると元に戻る。
 	const screenHeight = 956
 	for _, y := range []int{0, 33, 284, 500, 856} {
 		const height = 100

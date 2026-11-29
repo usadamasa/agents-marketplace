@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// sampleHistory は実際の mediaHistory から形を写した最小の JSON｡
+// sampleHistory は実際の mediaHistory から形を写した最小の JSON。
 const sampleHistory = `[
   {"tempURL":null,"appMetadata":{"bundleURL":"file:///Applications/Firefox.app/","bundleID":"org.mozilla.firefox","app":"Firefox","window":"ホーム"},
    "projectURL":null,"creationDate":808233212.416476,"cloudMedia":null,
@@ -60,7 +60,7 @@ func TestMediaEntryPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("予期しないエラー: %v", err)
 	}
-	// パーセントエンコードされた空白と @ が戻ること｡
+	// パーセントエンコードされた空白と @ が戻ること。
 	want := "/Users/u/Library/Application Support/CleanShot/media/media_a/CleanShot-1@2x.jpg"
 	if got != want {
 		t.Errorf("Path = %q, want %q", got, want)
@@ -92,7 +92,7 @@ func TestFileURLToPath(t *testing.T) {
 }
 
 func TestMediaEntryCreatedAt(t *testing.T) {
-	// Apple 基準時刻 (2001-01-01 UTC) の 0 秒｡
+	// Apple 基準時刻 (2001-01-01 UTC) の 0 秒。
 	e := mediaEntry{CreationDate: 0}
 	if got := e.CreatedAt().UTC(); !got.Equal(time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)) {
 		t.Errorf("CreatedAt = %v, want 2001-01-01T00:00:00Z", got)
@@ -132,7 +132,7 @@ func TestNewestNewEntry(t *testing.T) {
 }
 
 func TestNewestNewEntryIgnoresKnown(t *testing.T) {
-	// 履歴が上限に達して件数が変わらない場合でも、URL 集合の差分で検出できること｡
+	// 履歴が上限に達して件数が変わらない場合でも、URL 集合の差分で検出できること。
 	before := urlSet([]mediaEntry{{URL: "file:///a.jpg"}, {URL: "file:///b.jpg"}})
 	after := []mediaEntry{{URL: "file:///b.jpg", CreationDate: 2}, {URL: "file:///c.jpg", CreationDate: 3}}
 	got, ok := newestNewEntry(before, after, nil)

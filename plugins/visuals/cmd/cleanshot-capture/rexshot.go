@@ -21,11 +21,11 @@ func newRexCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "rex",
 		Short: "rex の block (裏のタブを含む) の画面を PNG にする",
-		Long: `rex の block (裏のタブを含む) の画面を PNG にする｡
+		Long: `rex の block (裏のタブを含む) の画面を PNG にする。
 
-window サブコマンドが撮る OS のウィンドウには、Rex アプリが前面に出しているタブしか写らない｡
-このサブコマンドは rex から画面の大きさと HTML を取り、headless Chrome で PNG に描く｡
-ユーザーが見ている画面は切り替えない｡`,
+window サブコマンドが撮る OS のウィンドウには、Rex アプリが前面に出しているタブしか写らない。
+このサブコマンドは rex から画面の大きさと HTML を取り、headless Chrome で PNG に描く。
+ユーザーが見ている画面は切り替えない。`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if scale <= 0 {
@@ -39,12 +39,12 @@ window サブコマンドが撮る OS のウィンドウには、Rex アプリ�
 	cmd.Flags().StringVarP(&target.Window, "window", "w", "", "対象の window (rex の -w と同じ)")
 	cmd.Flags().IntVar(&scale, "scale", 2, "画素密度の倍率")
 	addCommonFlags(cmd, &common, 0)
-	// timeout は CleanShot の履歴を待つためのフラグで、この経路では使わない｡
+	// timeout は CleanShot の履歴を待つためのフラグで、この経路では使わない。
 	_ = cmd.Flags().MarkHidden("timeout")
 	return cmd
 }
 
-// captureRex は出力先を検証してから rex の block の画面を PNG で書き出す｡
+// captureRex は出力先を検証してから rex の block の画面を PNG で書き出す。
 func captureRex(cmd *cobra.Command, target rexshot.Target, o commonOpts, scale int) error {
 	sel, err := target.Args()
 	if err != nil {

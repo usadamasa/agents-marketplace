@@ -16,19 +16,19 @@ const (
 	defaultsBin = "/usr/bin/defaults"
 	plutilBin   = "/usr/bin/plutil"
 
-	// cleanShotDomain は CleanShot X の UserDefaults ドメイン｡
+	// cleanShotDomain は CleanShot X の UserDefaults ドメイン。
 	cleanShotDomain = "pl.maketheweb.cleanshotx"
 
-	// mediaHistoryKey はキャプチャ履歴が入っているキー｡値は UTF-8 の JSON を
-	// そのまま格納した data 型で、CleanShot が出力先を記録する唯一の経路｡
-	// URL scheme には出力先を指定するパラメータが無いため、ここを読んで回収する｡
+	// mediaHistoryKey はキャプチャ履歴が入っているキー。値は UTF-8 の JSON を
+	// そのまま格納した data 型で、CleanShot が出力先を記録する唯一の経路。
+	// URL scheme には出力先を指定するパラメータが無いため、ここを読んで回収する。
 	mediaHistoryKey = "mediaHistory"
 
-	// appleEpochOffset は Apple 基準時刻 (2001-01-01 UTC) と Unix epoch の差 (秒)｡
+	// appleEpochOffset は Apple 基準時刻 (2001-01-01 UTC) と Unix epoch の差 (秒)。
 	appleEpochOffset = 978307200
 )
 
-// mediaEntry は mediaHistory の 1 要素｡
+// mediaEntry は mediaHistory の 1 要素。
 type mediaEntry struct {
 	URL          string  `json:"url"`
 	TempURL      *string `json:"tempURL"`
@@ -40,17 +40,17 @@ type mediaEntry struct {
 	} `json:"appMetadata"`
 }
 
-// CreatedAt は creationDate を通常の時刻に直す｡
+// CreatedAt は creationDate を通常の時刻に直す。
 func (e mediaEntry) CreatedAt() time.Time {
 	return time.Unix(int64(e.CreationDate)+appleEpochOffset, 0)
 }
 
-// Path は url を実ファイルパスに直す｡
+// Path は url を実ファイルパスに直す。
 func (e mediaEntry) Path() (string, error) {
 	return fileURLToPath(e.URL)
 }
 
-// fileURLToPath は file:// URL をパーセントデコードしてパスにする｡
+// fileURLToPath は file:// URL をパーセントデコードしてパスにする。
 func fileURLToPath(raw string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil {
@@ -62,9 +62,9 @@ func fileURLToPath(raw string) (string, error) {
 	return u.Path, nil
 }
 
-// readMediaHistory は CleanShot の履歴を読む｡
+// readMediaHistory は CleanShot の履歴を読む。
 // defaults export は cfprefsd 経由で読むため、CleanShot がまだ plist を
-// 書き出していない状態でも最新の値が取れる｡
+// 書き出していない状態でも最新の値が取れる。
 func readMediaHistory() ([]mediaEntry, error) {
 	export := exec.Command(defaultsBin, "export", cleanShotDomain, "-")
 	extract := exec.Command(plutilBin, "-extract", mediaHistoryKey, "raw", "-o", "-", "-")
@@ -90,7 +90,7 @@ func readMediaHistory() ([]mediaEntry, error) {
 	return parseMediaHistory(out)
 }
 
-// parseMediaHistory は plutil が出す base64 を JSON として読む｡
+// parseMediaHistory は plutil が出す base64 を JSON として読む。
 func parseMediaHistory(raw []byte) ([]mediaEntry, error) {
 	decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(raw)))
 	if err != nil {
@@ -103,8 +103,8 @@ func parseMediaHistory(raw []byte) ([]mediaEntry, error) {
 	return entries, nil
 }
 
-// urlSet は履歴の URL 集合を返す｡件数比較ではなく集合の差分で新着を判定するのは、
-// historyCapacity に達した履歴が古い要素を捨てて件数が変わらなくなるため｡
+// urlSet は履歴の URL 集合を返す。件数比較ではなく集合の差分で新着を判定するのは、
+// historyCapacity に達した履歴が古い要素を捨てて件数が変わらなくなるため。
 func urlSet(entries []mediaEntry) map[string]bool {
 	seen := make(map[string]bool, len(entries))
 	for _, e := range entries {
@@ -115,8 +115,8 @@ func urlSet(entries []mediaEntry) map[string]bool {
 	return seen
 }
 
-// newestNewEntry は before に無い要素のうち最も新しいものを返す｡
-// exts が空でなければ、その拡張子 (先頭のドットを含む、小文字) に限定する｡
+// newestNewEntry は before に無い要素のうち最も新しいものを返す。
+// exts が空でなければ、その拡張子 (先頭のドットを含む、小文字) に限定する。
 func newestNewEntry(before map[string]bool, after []mediaEntry, exts []string) (mediaEntry, bool) {
 	var found mediaEntry
 	ok := false
