@@ -4,7 +4,8 @@ GitHub の issue・Actions CI と、ローカルのリポジトリ操作の skil
 リポジトリの追従 (repo-sync skill) は同梱の Go の CLI `repo-scan` が行う。
 repo-scan は SessionStart hook が `${CLAUDE_PLUGIN_DATA}/bin/repo-scan` へビルドする (Go が要る)。
 
-marketplace を[リポジトリの README の「使い方」](../../README.md#使い方)のとおりに登録してから、次のコマンドで install する。
+marketplace を[リポジトリの README の「使い方」](../../README.md#使い方)のとおりに登録してから、
+次のコマンドで install する。
 
 ```sh
 claude plugin install github-ops@usadamasa
@@ -43,7 +44,7 @@ sandbox の中では書き込み先と認証情報の読み取りが制限され
 
 repo-sync skill は repo-scan を `~/.claude/plugins/data/github-ops-usadamasa/bin/repo-scan` の字面で呼び出す。
 excludedCommands の照合はコマンドの字面で行われ、パターンの中の `~` は展開されないので、
-パターンは skill が呼び出す字面と同じ形で書く。
+パターンには skill が呼び出す字面をそのまま書く。
 
 ```json
 {

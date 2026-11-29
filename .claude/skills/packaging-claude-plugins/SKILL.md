@@ -66,8 +66,8 @@ Claude Code を更新して挙動が記載と食い違ったら、末尾の「�
 利用者の CLAUDE.md の見出しを名指しで読まない。口にするのは型のある値 (リポジトリ名、真偽値) だけにし、
 判断の文 (どの課題をどこへ起票するか) は skill の本文に置く。
 
-- 値は user settings の `pluginConfigs."<plugin>@<marketplace>".options` に書く
-  (例 `pluginConfigs."github-ops@usadamasa".options.harness_repo`)。project と local の settings の値は読まれない。
+- 値は user settings の `pluginConfigs."<plugin>@<marketplace>".options` に書く。
+  例は `pluginConfigs."github-ops@usadamasa".options.harness_repo`。project と local の settings の値は読まれない。
 - skill は、字面の `${user_config.` が残っていることで未設定を見分け、利用者に値を聞く。
   `default` は置換に使われず、宣言の無いキーの参照も `claude plugin validate` は落とさない (2.1.332 で確認)。
 
@@ -98,7 +98,9 @@ Claude Code を更新して挙動が記載と食い違ったら、末尾の「�
   別のディレクトリへ替わり、置いたものは作り直しになる。
   - 置き場のディレクトリは誰も作らない。書き込む側が `mkdir -p` する。
   - hook へは `hooks.json` の command で明示して渡す。
-    書き方は `CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" "${CLAUDE_PLUGIN_ROOT}/hooks/<hook>.sh"` の形。SKILL.md から script を呼ぶ手順も同じ形で書く (上の「変数の置換」のとおり export されないため)。
+    書き方は `CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" "${CLAUDE_PLUGIN_ROOT}/hooks/<hook>.sh"` の形。
+    SKILL.md から script を呼ぶ手順でも、
+    変数をこの書き方で明示して渡す (上の「変数の置換」のとおり export されないため)。
   - 実例: [japanese-writer#11](https://github.com/usadamasa/japanese-writer/pull/11)。この PR は writing-gate のバイナリと
     crit の prompt を `${CLAUDE_PLUGIN_DATA}` へ移し、SessionStart hook で入力が変わったときだけ作り直す。
 - local directory marketplace (`claude plugin marketplace add <絶対パス>`) から install すると、cache にコピーを作る。

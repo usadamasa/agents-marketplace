@@ -65,7 +65,7 @@ func TestEvaluateGit(t *testing.T) {
 }
 
 // タグの作成と削除は ask にする。リリースの workflow がタグの push で動くリポジトリでは、
-// タグを打つことがリリースになり、消すと公開済みの参照が消える。
+// タグを作ることがリリースになり、消すと公開済みの参照が消える。
 func TestEvaluateGitTag(t *testing.T) {
 	t.Cleanup(git.SetTagsForTest("v1.2.3", "release/v2"))
 	runEvalCases(t, []evalCase{
