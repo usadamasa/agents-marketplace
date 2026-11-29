@@ -3,7 +3,7 @@
 usadamasa の Claude Code plugin marketplace。
 plugin は専用のリポジトリか、このリポジトリの `plugins/<name>/` に置き、
 `.claude-plugin/marketplace.json` で所在を宣言する。
-marketplace 名は `usadamasa` で、リポジトリ名 (`agents-marketplace`) とは違う。
+marketplace 名は `usadamasa` で、リポジトリ名 (`agents-marketplace`) とは異なる。
 
 ## 使い方
 
