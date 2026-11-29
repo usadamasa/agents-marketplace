@@ -90,9 +90,9 @@ env を書かずに終わっている。nix の初回や `flake.lock` 更新直�
 
 ## 推奨しない形
 
-どれも「PATH に無い」を手で補う形で、`.envrc` を反映させれば要らない。
+どれも「PATH に無い」を手で補う呼び出し方になる。`.envrc` を反映させれば要らない。
 
-| 形 | 起きること |
+| 呼び出し方 | 起きること |
 | ---- | ---- |
 | `direnv exec . <cmd>`、`PATH=…/aquaproj-aqua/bin:$PATH <cmd>`、`AQUA_POLICY_CONFIG=… <cmd>`、shim や実体の絶対パス | `excludedCommands` の照合から外れ、全体が sandbox 内で動く。lazy install が x509 で落ちる。`export` は次の Bash 呼び出しに残らない |
 | `aqua exec -- <cmd>` | 単発は動くが、aqua は `<cmd>` 1 つしか解決せず、`<cmd>` が起こす子 (`task lint` の中の `golangci-lint`) は PATH に無く exit 127。`.envrc` の変数も無いので policy の要るパッケージは code 002 |
@@ -118,15 +118,16 @@ toolchain plugin は SessionStart と CwdChanged の hook `direnv-env.sh` を同
 書いた変数は、`excludedCommands` で sandbox の外に出したコマンドにも届く。
 hook は PATH の `direnv` と `jq` を使う。
 
-CwdChanged の hook は Bash ツールを待たせずに走り、`cd` の結果は hook の終わりを待たずに返る。差し替えた
+Claude Code は CwdChanged の hook を Bash ツールと並行して実行し、`cd` の結果は hook の終わりを待たずに返る。差し替えた
 env は、hook が書き終えた後に始まった Bash 呼び出しから効く (Claude Code 2.1.322 での実測。docs は明記していない)。
 hook の timeout は plugin の `hooks/hooks.json` で 15 秒にしてあり、超えると env を書かずに打ち切られる。
 
 作業ディレクトリの外へ `cd` すると、Claude Code は cwd をプロジェクトへ戻し、CwdChanged は再発火しない。
 hook の入力では戻し先が `cwd`、`cd` の行き先が `new_cwd` に入るので、hook は `cwd` の方で評価する。
 EnterWorktree / ExitWorktree は cwd を変えるが CwdChanged を起こさない。worktree へ入った後の `cd` 2 回はこのため。
-plugin の `hooks.json` だけに登録した CwdChanged の hook は発火せず、settings に CwdChanged の hook が 1 つでもあると
-plugin の分も発火する (Claude Code 2.1.332 での実測)。「`.envrc` を反映させる」の 2 の前提はこのため。
+plugin の `hooks.json` だけに登録した CwdChanged の hook は発火しない。
+settings に CwdChanged の hook が 1 つでもあると、plugin の分も発火する (Claude Code 2.1.332 での実測)。
+「`.envrc` を反映させる」の 2 の前提はこのため。
 
 PATH の解決はリポジトリごとの `.envrc` に閉じる。
 

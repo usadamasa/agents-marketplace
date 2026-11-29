@@ -6,16 +6,17 @@ devShell の PATH はグローバルには入れず、リポジトリごとに d
 ## .envrc の型
 
 ```bash
-# 評価に失敗したら前回の devShell へ黙って戻らず、direnv ごと失敗させる
+# 評価に失敗したら前回の devShell を使い続けず、direnv ごと失敗させる
 nix_direnv_disallow_fallback
 use flake || exit 1
 ```
 
 - `use flake` は nix-direnv が提供し、direnv の stdlib には無い。
   `~/.config/direnv/direnvrc` が nix-direnv の direnvrc を `source` している端末でだけ動く。
-- `nix_direnv_disallow_fallback` を置かないと、`flake.nix` の書き損じや lock 更新直後のオフラインで評価に失敗したとき、
-  nix-direnv は前回の devShell を warning 付きで使い続ける。direnv hook は stderr の warning を拾えないので、
-  古いバージョンのツールが黙って動くことになる。
+- 評価は `flake.nix` の書き損じや、lock 更新直後のオフラインで失敗する。
+  `nix_direnv_disallow_fallback` を置かないと、そのとき nix-direnv は前回の devShell を warning 付きで使い続ける。
+  direnv hook は stderr の warning を拾えないので、
+  Claude Code の Bash には warning が届かないまま、古いバージョンのツールが動く。
 - `|| exit 1` は、`use flake` の失敗を `.envrc` 全体の失敗にするため。direnv は関数の失敗を `direnv export` の
   exit code に伝えないので、これが無いと hook は「成功」として PATH だけの環境を書く。
 - リポジトリが自分の `bin/` を PATH へ足すなら、`use flake || exit 1` の後に `PATH_add bin` を置く。
@@ -24,8 +25,8 @@ use flake || exit 1
 
 ## キャッシュと評価の時間
 
-nix-direnv は `use flake` の評価結果を `.direnv/` に置き、`.envrc`、`flake.nix`、`flake.lock`、
-`~/.config/direnv/direnvrc` のいずれかが変わるまで nix を呼ばない (`.gitignore` に `/.direnv` を足す)。
+nix-direnv は `use flake` の評価結果を `.direnv/` へ置く (`.gitignore` に `/.direnv` を足す)。
+次に nix を呼ぶのは、`.envrc`、`flake.nix`、`flake.lock`、`~/.config/direnv/direnvrc` のいずれかが変わったとき。
 
 | 状態 | 起きること |
 | ---- | ---- |
@@ -64,7 +65,7 @@ Claude Code を sandbox で動かしているなら、`nix` を `excludedCommand
 
 ## 推奨しない形
 
-| 形 | 起きること |
+| 呼び出し方 | 起きること |
 | ---- | ---- |
 | `nix develop -c <cmd>` / `--command`、`nix shell nixpkgs#<pkg> -c <cmd>`、`nix run nixpkgs#<pkg>` | 単発は動くが、毎回 flake を評価し直す (数秒)。`.envrc` が未反映なことを隠すので、次に前置きなしで実行した `task` がまた 127 になる。`.envrc` の他の `PATH_add` や export も無い |
 | `/nix/store/<hash>-<pkg>/bin/<cmd>` の絶対パス、`PATH=/nix/store/…:$PATH <cmd>` | 評価時の store path をハードコードする形。`flake.lock` を更新すると消える。excludedCommands の照合からも外れる |
