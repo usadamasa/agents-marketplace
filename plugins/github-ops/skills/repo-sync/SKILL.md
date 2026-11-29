@@ -34,8 +34,8 @@ repo-scan が sandbox の外で動く設定が要る。設定の形は github-op
 
 ## repo-scan を確かめる
 
-repo-scan は、github-ops の SessionStart hook がソースの変わったときだけ
-`~/.claude/plugins/data/github-ops-usadamasa/bin/repo-scan` へビルドする。
+repo-scan は github-ops の SessionStart hook がビルドする。
+ビルドはソースが変わったときだけ行い、出力先は `~/.claude/plugins/data/github-ops-usadamasa/bin/repo-scan` になる。
 始める前にバイナリがあるかを見る。
 
 ```bash
@@ -56,7 +56,7 @@ test -x ~/.claude/plugins/data/github-ops-usadamasa/bin/repo-scan
 
 ## ワークフロー
 
-対象が 1 本のリポジトリ (「agents-daemon を pull して」) なら、Step 1 から Step 3 を飛ばし、
+特定のリポジトリだけが対象 (「agents-daemon を pull して」) なら、Step 1 から Step 3 を飛ばす。
 Step 4 の `sync` に ghq のリポジトリ名 (`name`・`owner/name`・`host/owner/name`) かパスを渡す。
 キャッチアップのトピックは、利用者が挙げたときだけ使う。
 
@@ -94,7 +94,7 @@ Bash の timeout を 600000 (10 分) にする。途中で打ち切られると�
 ~/.claude/plugins/data/github-ops-usadamasa/bin/repo-scan sync
 ```
 
-1 本に絞るときは `sync <repo>` の形で実行する。`<repo>` は scan の対象でなくてよい。
+特定のリポジトリだけを同期するときは `sync <repo>` で実行する。`<repo>` は scan の対象でなくてよい。
 
 出力 JSON の `repos[]` の要素は次のキーを持つ。
 

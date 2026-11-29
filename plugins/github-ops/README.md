@@ -43,7 +43,7 @@ sandbox の中では書き込み先と認証情報の読み取りが制限され
 
 repo-sync skill は repo-scan を `~/.claude/plugins/data/github-ops-usadamasa/bin/repo-scan` の字面で呼び出す。
 excludedCommands の照合はコマンドの字面で行われ、パターンの中の `~` は展開されないので、
-パターンは skill が呼び出す字面と同じ形で書く。
+パターンには skill が呼び出す字面をそのまま書く。
 
 ```json
 {
