@@ -16,6 +16,8 @@ claude plugin install toolchain@usadamasa
 ## 利用者の設定
 
 - `direnv` と `jq` を PATH に置く。hook は `direnv` が見つからないとエラーで終わる
+- `settings.json` に CwdChanged の hook を 1 つ置く (何もしない hook で足りる)。Claude Code 2.1.332 は
+  plugin だけに登録した CwdChanged を発火させず、`cd` で `.envrc` を反映させる手順が効かない
 - `.envrc` で `use flake` を使うなら、`~/.config/direnv/direnvrc` で nix-direnv の direnvrc を `source` する
 - Claude Code を sandbox で動かしているなら、`nix` と、aqua の lazy install を伴うコマンドを
   `sandbox.excludedCommands` に入れる。sandbox の中の nix は daemon に繋げず、lazy install は証明書の検証で落ちる
