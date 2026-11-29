@@ -104,7 +104,7 @@ func TestEnsureWithin(t *testing.T) {
 		t.Fatalf("準備に失敗: %v", err)
 	}
 	// t.TempDir() 自体が /var → /private/var の symlink 配下に返るため、
-	// 期待値も解決後のパスで比べる｡
+	// 期待値も解決後のパスで比べる。
 	root, err := filepath.EvalSymlinks(cwd)
 	if err != nil {
 		t.Fatalf("準備に失敗: %v", err)

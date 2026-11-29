@@ -1,13 +1,13 @@
-// Package pathutil はパスの正規化を扱う｡
+// Package pathutil はパスの正規化を扱う。
 package pathutil
 
 import (
 	"path/filepath"
 )
 
-// ResolveRealpath はパスを正規化する｡
+// ResolveRealpath はパスを正規化する。
 // GNU realpath -m と同等: パスが存在しなくてもエラーにならず、
-// 存在する部分までシンボリックリンクを解決し、残りを正規化する｡
+// 存在する部分までシンボリックリンクを解決し、残りを正規化する。
 func ResolveRealpath(path string) (string, error) {
 	if !filepath.IsAbs(path) {
 		abs, err := filepath.Abs(path)

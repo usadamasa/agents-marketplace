@@ -1,7 +1,7 @@
-// Package rexshot は rex の block の画面を、rex の HTML と headless Chrome で PNG にする｡
+// Package rexshot は rex の block の画面を、rex の HTML と headless Chrome で PNG にする。
 //
-// OS のウィンドウを撮ると Rex アプリが前面に出しているタブしか写らない｡rex から画面の
-// 大きさと HTML を取って描けば、裏のタブもユーザーの画面を切り替えずに撮れる｡
+// OS のウィンドウを撮ると Rex アプリが前面に出しているタブしか写らない。rex から画面の
+// 大きさと HTML を取って描けば、裏のタブもユーザーの画面を切り替えずに撮れる。
 package rexshot
 
 import (
@@ -14,23 +14,23 @@ import (
 	"strings"
 )
 
-// chromeBin は HTML を PNG にする headless Chrome｡
+// chromeBin は HTML を PNG にする headless Chrome。
 const chromeBin = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
-// menloAdvance は Menlo の 1 文字の送り幅 (em)｡セル幅からフォントの大きさを決めるのに使う｡
+// menloAdvance は Menlo の 1 文字の送り幅 (em)。セル幅からフォントの大きさを決めるのに使う。
 const menloAdvance = 0.6021
 
-// Target は撮る rex の block の指定｡
+// Target は撮る rex の block の指定。
 type Target struct {
 	Block   string
 	Session string
 	Window  string
 }
 
-// Args は rex のセレクタ引数を組み立てる｡
+// Args は rex のセレクタ引数を組み立てる。
 //
-// block も window も無いと rex は呼び出し元の REX_BLOCK を選ぶ｡撮りたいのは別のタブなので、
-// 黙って自分の pane を撮らないようエラーにする｡
+// block も window も無いと rex は呼び出し元の REX_BLOCK を選ぶ。撮りたいのは別のタブなので、
+// 黙って自分の pane を撮らないようエラーにする。
 func (t Target) Args() ([]string, error) {
 	if t.Block == "" && t.Window == "" {
 		return nil, errors.New("--block か --window のどちらかを指定してください")
@@ -48,7 +48,7 @@ func (t Target) Args() ([]string, error) {
 	return args, nil
 }
 
-// screenSize は rex block call size の出力｡
+// screenSize は rex block call size の出力。
 type screenSize struct {
 	Columns      int `json:"columns"`
 	Rows         int `json:"rows"`
@@ -56,12 +56,12 @@ type screenSize struct {
 	CellHeightPx int `json:"cell_height_px"`
 }
 
-// pixels は画面の大きさを CSS px で返す｡
+// pixels は画面の大きさを CSS px で返す。
 func (s screenSize) pixels() (int, int) {
 	return s.Columns * s.CellWidthPx, s.Rows * s.CellHeightPx
 }
 
-// parseSize は rex block call size の出力を読む｡
+// parseSize は rex block call size の出力を読む。
 func parseSize(data []byte) (screenSize, error) {
 	var s screenSize
 	if err := json.Unmarshal(data, &s); err != nil {
@@ -73,16 +73,16 @@ func parseSize(data []byte) (screenSize, error) {
 	return s, nil
 }
 
-// buildDocument は rex capture --format=html の断片を PNG 化用の文書で包む｡
+// buildDocument は rex capture --format=html の断片を PNG 化用の文書で包む。
 //
-// 断片には文書の殻も地の色も無く、画面より上の scrollback も含む｡画面の大きさの箱に
-// 下寄せで入れ、はみ出した上側を切ると、末尾の rows 行 (いまの画面) だけが残る｡
+// 断片には文書の殻も地の色も無く、画面より上の scrollback も含む。画面の大きさの箱に
+// 下寄せで入れ、はみ出した上側を切ると、末尾の rows 行 (いまの画面) だけが残る。
 //
-// CJK は Menlo に無く、代わりのフォントでは 2 セルの幅にならない｡CJK の範囲だけ
-// ヒラギノを size-adjust で 2 × menloAdvance em に伸ばして桁を合わせる｡
+// CJK は Menlo に無く、代わりのフォントでは 2 セルの幅にならない。CJK の範囲だけ
+// ヒラギノを size-adjust で 2 × menloAdvance em に伸ばして桁を合わせる。
 //
-// 反転は filter: invert で書かれ、背景が透明だと白地に白い文字になる｡地の色を塗って
-// から反転させる｡
+// 反転は filter: invert で書かれ、背景が透明だと白地に白い文字になる。地の色を塗って
+// から反転させる。
 func buildDocument(fragment string, s screenSize) string {
 	width, height := s.pixels()
 	fontSize := float64(s.CellWidthPx) / menloAdvance
@@ -121,8 +121,8 @@ html, body { margin: 0; background: #ffffff; color: #000000; }
 	return head + fragment + "\n</div>\n</body>\n</html>\n"
 }
 
-// chromeArgs は headless Chrome の引数を組み立てる｡
-// profile を一時ディレクトリに分けるのは、ユーザーが開いている Chrome の profile に触らないため｡
+// chromeArgs は headless Chrome の引数を組み立てる。
+// profile を一時ディレクトリに分けるのは、ユーザーが開いている Chrome の profile に触らないため。
 func chromeArgs(htmlPath, dst, profileDir string, s screenSize, scale int) []string {
 	width, height := s.pixels()
 	return []string{
@@ -138,7 +138,7 @@ func chromeArgs(htmlPath, dst, profileDir string, s screenSize, scale int) []str
 	}
 }
 
-// Capture は rex の block の画面を dst へ PNG で書き出す｡dst の検証は呼び出し側が行う｡
+// Capture は rex の block の画面を dst へ PNG で書き出す。dst の検証は呼び出し側が行う。
 func Capture(t Target, dst string, scale int) error {
 	sel, err := t.Args()
 	if err != nil {
@@ -156,7 +156,7 @@ func Capture(t Target, dst string, scale int) error {
 	if err != nil {
 		return err
 	}
-	// trim しない｡画面の下端の空行を落とすと、下寄せで画面がずれる
+	// trim しない。画面の下端の空行を落とすと、下寄せで画面がずれる
 	fragment, err := runRex(append(append([]string{"capture"}, sel...), "--format=html"))
 	if err != nil {
 		return err
@@ -186,7 +186,7 @@ func Capture(t Target, dst string, scale int) error {
 	return nil
 }
 
-// runRex は rex を実行して stdout を返す｡
+// runRex は rex を実行して stdout を返す。
 func runRex(args []string) ([]byte, error) {
 	// #nosec G204 -- 引数はセレクタのフラグと固定のサブコマンドだけ
 	cmd := exec.Command("rex", args...)

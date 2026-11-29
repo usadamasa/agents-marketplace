@@ -2,8 +2,8 @@ package screenlock
 
 import "testing"
 
-// unlockedRegistry は解除中に ioreg -n Root -d1 が返す Root プロパティ (実測から抜粋)｡
-// CGSSessionScreenIsLocked はキーごと現れない｡
+// unlockedRegistry は解除中に ioreg -n Root -d1 が返す Root プロパティ (実測から抜粋)。
+// CGSSessionScreenIsLocked はキーごと現れない。
 const unlockedRegistry = `+-o Root  <class IORegistryEntry, id 0x100000100, retain 35>
     {
       "OS Build Version" = "25F84"
@@ -13,8 +13,8 @@ const unlockedRegistry = `+-o Root  <class IORegistryEntry, id 0x100000100, reta
     }
 `
 
-// lockedRegistry はロック中の実測｡IOConsoleLocked が Yes になり、
-// IOConsoleUsers に CGSSessionScreenIsLocked と CGSSessionScreenLockedTime が生える｡
+// lockedRegistry はロック中の実測。IOConsoleLocked が Yes になり、
+// IOConsoleUsers に CGSSessionScreenIsLocked と CGSSessionScreenLockedTime が生える。
 const lockedRegistry = `+-o Root  <class IORegistryEntry, id 0x100000100, retain 35>
     {
       "OS Build Version" = "25F84"
@@ -48,7 +48,7 @@ func TestParseLocked(t *testing.T) {
 			want: true,
 		},
 		{
-			// 解除時にキーが消えずに残る macOS があっても、値を見るので誤検知しない｡
+			// 解除時にキーが消えずに残る macOS があっても、値を見るので誤検知しない。
 			name: "CGSSessionScreenIsLocked が No で残る",
 			input: `      "IOConsoleLocked" = No
       "IOConsoleUsers" = ({"CGSSessionScreenIsLocked"=No})
@@ -56,7 +56,7 @@ func TestParseLocked(t *testing.T) {
 			want: false,
 		},
 		{
-			// IOKitDiagnostics のような別プロパティに同名の文字列があっても拾わない｡
+			// IOKitDiagnostics のような別プロパティに同名の文字列があっても拾わない。
 			name: "IOConsoleUsers 以外の行は見ない",
 			input: `      "IOConsoleLocked" = No
       "IOConsoleUsers" = ({"kCGSSessionOnConsoleKey"=Yes})

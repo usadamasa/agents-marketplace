@@ -16,15 +16,15 @@ import (
 const openBin = "/usr/bin/open"
 
 // 画像の拡張子は CleanShot の screenshotFormat 設定 (jpg / png) で変わるため、
-// 出力側では履歴が返した実ファイルの拡張子をそのまま使う｡
+// 出力側では履歴が返した実ファイルの拡張子をそのまま使う。
 var (
-	// recordingExts は録画の待ち受けで受け付ける拡張子｡
+	// recordingExts は録画の待ち受けで受け付ける拡張子。
 	recordingExts = []string{".mp4", ".gif", ".mov"}
-	// pollInterval は履歴を見に行く間隔｡
+	// pollInterval は履歴を見に行く間隔。
 	pollInterval = 200 * time.Millisecond
 )
 
-// cleanShotURL は cleanshot:// の URL を組み立てる｡
+// cleanShotURL は cleanshot:// の URL を組み立てる。
 func cleanShotURL(command string, params map[string]string) string {
 	u := url.URL{Scheme: "cleanshot", Host: command}
 	if len(params) > 0 {
@@ -37,7 +37,7 @@ func cleanShotURL(command string, params map[string]string) string {
 	return u.String()
 }
 
-// rectParams は矩形指定のパラメータを組み立てる｡
+// rectParams は矩形指定のパラメータを組み立てる。
 func rectParams(x, y, width, height int) map[string]string {
 	return map[string]string{
 		"x":      strconv.Itoa(x),
@@ -47,9 +47,9 @@ func rectParams(x, y, width, height int) map[string]string {
 	}
 }
 
-// openURL は URL scheme を CleanShot X に渡す｡
-// background が true なら -g を付けて CleanShot を前面に出さない｡撮影対象の
-// ウィンドウを前面に保つため、静止画の撮影では必ず background で開く｡
+// openURL は URL scheme を CleanShot X に渡す。
+// background が true なら -g を付けて CleanShot を前面に出さない。撮影対象の
+// ウィンドウを前面に保つため、静止画の撮影では必ず background で開く。
 func openURL(target string, background bool) error {
 	args := []string{}
 	if background {
@@ -64,7 +64,7 @@ func openURL(target string, background bool) error {
 	return nil
 }
 
-// waitForNewMedia は before に無い新しい履歴要素が現れるまで待つ｡
+// waitForNewMedia は before に無い新しい履歴要素が現れるまで待つ。
 func waitForNewMedia(before map[string]bool, exts []string, timeout time.Duration) (mediaEntry, error) {
 	deadline := time.Now().Add(timeout)
 	for {
@@ -82,8 +82,8 @@ func waitForNewMedia(before map[string]bool, exts []string, timeout time.Duratio
 	}
 }
 
-// resolveOutPath は --out の指定から最終的な出力パスを決める｡
-// 空、またはディレクトリを指す指定なら defaultFileName で補う｡
+// resolveOutPath は --out の指定から最終的な出力パスを決める。
+// 空、またはディレクトリを指す指定なら defaultFileName で補う。
 func resolveOutPath(out, dir, srcPath string, now time.Time) string {
 	name := defaultFileName(srcPath, now)
 	switch {
@@ -96,7 +96,7 @@ func resolveOutPath(out, dir, srcPath string, now time.Time) string {
 	}
 }
 
-// isDirLike は out がディレクトリを指しているかを判定する｡
+// isDirLike は out がディレクトリを指しているかを判定する。
 func isDirLike(out string) bool {
 	if out[len(out)-1] == filepath.Separator {
 		return true
@@ -105,8 +105,8 @@ func isDirLike(out string) bool {
 	return err == nil && info.IsDir()
 }
 
-// defaultFileName は元ファイルの拡張子を引き継いだ既定のファイル名を作る｡
-// 名前は秒単位なので、同じ秒に撮ると衝突する｡既存を上書きしないよう連番を足す｡
+// defaultFileName は元ファイルの拡張子を引き継いだ既定のファイル名を作る。
+// 名前は秒単位なので、同じ秒に撮ると衝突する。既存を上書きしないよう連番を足す。
 func defaultFileName(srcPath string, now time.Time) string {
 	ext := filepath.Ext(srcPath)
 	if ext == "" {
@@ -115,7 +115,7 @@ func defaultFileName(srcPath string, now time.Time) string {
 	return "cleanshot-" + now.Format("20060102-150405") + ext
 }
 
-// uniqueName は dir の中で衝突しない名前を返す｡
+// uniqueName は dir の中で衝突しない名前を返す。
 func uniqueName(dir, name string) string {
 	ext := filepath.Ext(name)
 	base := strings.TrimSuffix(name, ext)
@@ -128,13 +128,13 @@ func uniqueName(dir, name string) string {
 	}
 }
 
-// ensureWithin は出力先が作業ディレクトリ配下に収まることを確かめ、絶対パスを返す｡
+// ensureWithin は出力先が作業ディレクトリ配下に収まることを確かめ、絶対パスを返す。
 //
-// このコマンドは sandbox.excludedCommands 経由で sandbox の外で動く｡OS 側の保護は
-// 効かないため、--out の行き先を縛るのはここだけになる｡
+// このコマンドは sandbox.excludedCommands 経由で sandbox の外で動く。OS 側の保護は
+// 効かないため、--out の行き先を縛るのはここだけになる。
 //
-// symlink 経由の脱出を防ぐため、実在する最も深い祖先を解決してから判定する｡
-// 出力先そのものはまだ存在しないのが普通なので、パス全体は解決できない｡
+// symlink 経由の脱出を防ぐため、実在する最も深い祖先を解決してから判定する。
+// 出力先そのものはまだ存在しないのが普通なので、パス全体は解決できない。
 func ensureWithin(dst, cwd string) (string, error) {
 	root, err := pathutil.ResolveRealpath(cwd)
 	if err != nil {

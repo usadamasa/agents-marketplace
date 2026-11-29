@@ -46,7 +46,7 @@ func TestForPath(t *testing.T) {
 	}
 }
 
-// samplePNG はテスト用の PNG バイト列を返す｡
+// samplePNG はテスト用の PNG バイト列を返す。
 func samplePNG(t *testing.T) []byte {
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, 12, 8))
@@ -58,7 +58,7 @@ func samplePNG(t *testing.T) []byte {
 	return buf.Bytes()
 }
 
-// sampleJPEG はテスト用の JPEG バイト列を返す｡
+// sampleJPEG はテスト用の JPEG バイト列を返す。
 func sampleJPEG(t *testing.T) []byte {
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, 12, 8))
@@ -70,7 +70,7 @@ func sampleJPEG(t *testing.T) []byte {
 	return buf.Bytes()
 }
 
-// writeTemp はバイト列を一時ファイルへ書いてパスを返す｡
+// writeTemp はバイト列を一時ファイルへ書いてパスを返す。
 func writeTemp(t *testing.T, dir, name string, data []byte) string {
 	t.Helper()
 	path := filepath.Join(dir, name)
@@ -80,8 +80,8 @@ func writeTemp(t *testing.T, dir, name string, data []byte) string {
 	return path
 }
 
-// formatOnDisk は書き出したファイルの実形式を返す｡
-// 拡張子ではなく中身を見るので、名前と実体の食い違いを検出できる｡
+// formatOnDisk は書き出したファイルの実形式を返す。
+// 拡張子ではなく中身を見るので、名前と実体の食い違いを検出できる。
 func formatOnDisk(t *testing.T, path string) string {
 	t.Helper()
 	f, err := os.Open(path)
@@ -100,7 +100,7 @@ func TestWriteAs(t *testing.T) {
 	dir := t.TempDir()
 	pngSrc := writeTemp(t, dir, "src.png", samplePNG(t))
 	jpegSrc := writeTemp(t, dir, "src.jpg", sampleJPEG(t))
-	// CleanShot が .jpg の名前で吐いたファイルでも、判定は中身で行う｡
+	// CleanShot が .jpg の名前で吐いたファイルでも、判定は中身で行う。
 	mislabeled := writeTemp(t, dir, "mislabeled.jpg", samplePNG(t))
 
 	tests := []struct {
@@ -156,8 +156,8 @@ func TestWriteAs(t *testing.T) {
 		if err != nil {
 			t.Fatalf("画像を読めません: %v", err)
 		}
-		// JPEG のデコード結果は YCbCr で、png.Encode はこれを 16bit RGB で書く｡
-		// 元が 8bit なので情報は増えず、ファイルだけが倍になる｡
+		// JPEG のデコード結果は YCbCr で、png.Encode はこれを 16bit RGB で書く。
+		// 元が 8bit なので情報は増えず、ファイルだけが倍になる。
 		if cfg.ColorModel == color.RGBA64Model || cfg.ColorModel == color.NRGBA64Model {
 			t.Error("16bit で書かれています")
 		}
@@ -200,7 +200,7 @@ func TestCopyRecording(t *testing.T) {
 		if err == nil {
 			t.Fatal("エラーを期待したが nil")
 		}
-		// 撮り直しが高くつくため、録画の実体がどこに残っているかを必ず示す｡
+		// 撮り直しが高くつくため、録画の実体がどこに残っているかを必ず示す。
 		if !strings.Contains(err.Error(), src) {
 			t.Errorf("メッセージに元ファイルのパスがありません: %v", err)
 		}
@@ -223,7 +223,7 @@ func TestCopyFile(t *testing.T) {
 		if string(got) != "image-bytes" {
 			t.Errorf("内容 = %q, want image-bytes", got)
 		}
-		// 元ファイルは履歴として残るのでコピー元も残っていること｡
+		// 元ファイルは履歴として残るのでコピー元も残っていること。
 		if _, err := os.Stat(src); err != nil {
 			t.Errorf("コピー元が失われた: %v", err)
 		}

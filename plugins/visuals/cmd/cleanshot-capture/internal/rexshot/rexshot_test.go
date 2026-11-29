@@ -104,7 +104,7 @@ func TestBuildDocument(t *testing.T) {
 
 	for _, want := range []string{
 		fragment,
-		// script と外部取得を止める｡端末の中身は任意の文字列で、sandbox の外の Chrome が読む
+		// script と外部取得を止める。端末の中身は任意の文字列で、sandbox の外の Chrome が読む
 		`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">`,
 		// 画面の箱は columns × cell_width、rows × cell_height
 		"width: 1440px;",

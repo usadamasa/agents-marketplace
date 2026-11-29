@@ -15,8 +15,8 @@ import (
 )
 
 func TestScreencaptureArgs(t *testing.T) {
-	// screencapture は -t が無いと出力先の名前によらず PNG を書く｡
-	// 拡張子どおりの形式にするため、常に -t で明示する｡
+	// screencapture は -t が無いと出力先の名前によらず PNG を書く。
+	// 拡張子どおりの形式にするため、常に -t で明示する。
 	tests := []struct {
 		name   string
 		format imgfmt.Format
@@ -55,8 +55,8 @@ func TestDescribeScreencaptureFailure(t *testing.T) {
 	target := macwin.Window{Owner: "Finder", Title: "src", Width: 992, Height: 599}
 	unnamed := macwin.Window{Owner: "Finder", Width: 992, Height: 599}
 
-	// kCGWindowName は画面収録の許可が無いと空になる｡名前が取れているなら、同じ実行の
-	// 中で許可があった証拠になるため、設定を見に行かせてはいけない｡
+	// kCGWindowName は画面収録の許可が無いと空になる。名前が取れているなら、同じ実行の
+	// 中で許可があった証拠になるため、設定を見に行かせてはいけない。
 	t.Run("ウィンドウ名が読めていれば設定を案内しない", func(t *testing.T) {
 		got := describeScreencaptureFailure(target, "could not create image from window", false)
 		if strings.Contains(got, "システム設定") {
@@ -78,7 +78,7 @@ func TestDescribeScreencaptureFailure(t *testing.T) {
 	})
 
 	// ディスプレイがスリープしているとフレームバッファが無く、許可があってもウィンドウが
-	// 出ていても撮れない｡許可や描画を疑わせる案内はどちらも的外れになる｡
+	// 出ていても撮れない。許可や描画を疑わせる案内はどちらも的外れになる。
 	t.Run("ディスプレイがスリープ中ならそれだけを伝える", func(t *testing.T) {
 		for name, w := range map[string]macwin.Window{"名前あり": target, "名前なし": unnamed} {
 			got := describeScreencaptureFailure(w, "could not create image from window", true)
@@ -109,7 +109,7 @@ func TestImageSize(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "sample.png")
 
-	// Retina では point の 2 倍のピクセル数になる｡実寸を報告することの確認も兼ねる｡
+	// Retina では point の 2 倍のピクセル数になる。実寸を報告することの確認も兼ねる。
 	img := image.NewRGBA(image.Rect(0, 0, 120, 80))
 	img.Set(0, 0, color.RGBA{R: 1, A: 255})
 	var buf bytes.Buffer
