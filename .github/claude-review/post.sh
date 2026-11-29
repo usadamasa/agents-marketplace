@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
-# verdict.sh の判定を、PR のレビューのコメント (event は COMMENT) と head SHA の commit status に書き、
-# 判定の起点のラベルを外す。ラベルを付け直せば、同じ PR をもう一度判定できる。
+# verdict.sh の判定を、PR のレビューのコメント (event は COMMENT) と head SHA の commit status に書く。
+# 続けて、済みの印のラベル (DONE_LABEL) を付け、起点のラベル (TRIGGER_LABEL) を外し、
+# claude-review が前に書いたレビューを OUTDATED で隠す。ラベルを付け直せば、同じ PR をもう一度レビューできる。
 # approve も request changes もしない。status の context は claude-review で、必須の check にはしない。
 #
-# 入力 (env): REPO, PR_NUMBER, HEAD_SHA, RUN_URL, WORK_DIR (絶対パス), TRIGGER_LABEL,
+# 入力 (env): REPO (owner/name), PR_NUMBER, HEAD_SHA, RUN_URL, WORK_DIR (絶対パス), TRIGGER_LABEL, DONE_LABEL,
 #             VERDICT (verdict.sh の出力。空なら error の high)
 set -euo pipefail
 
-: "${REPO:?}" "${PR_NUMBER:?}" "${HEAD_SHA:?}" "${RUN_URL:?}" "${WORK_DIR:?}" "${TRIGGER_LABEL:?}"
+: "${REPO:?}" "${PR_NUMBER:?}" "${HEAD_SHA:?}" "${RUN_URL:?}" "${WORK_DIR:?}" "${TRIGGER_LABEL:?}" "${DONE_LABEL:?}"
 if [[ "$WORK_DIR" != /* ]]; then
   printf 'post: WORK_DIR must be absolute: %s\n' "$WORK_DIR" >&2
   exit 2
 fi
 readonly CONTEXT=claude-review
+# レビューの本文の先頭に置き、claude-review が書いたレビューを見分ける
+readonly MARKER='<!-- claude-review -->'
 
 verdict=${VERDICT:-}
 readonly SHAPE='(.risk | IN("low", "high")) and (.risk_reason | type == "string") and (.summary | type == "string")
@@ -25,11 +28,14 @@ fi
 readonly verdict
 
 mkdir -p "$WORK_DIR"
-printf '%s' "$verdict" | jq -r --arg sha "$HEAD_SHA" --arg run "$RUN_URL" '
-  # パスも指摘も PR の側が決められる。mention を通知させず、code span を閉じさせない
-  def esc: gsub("@"; "@​");
+printf '%s' "$verdict" | jq -r --arg sha "$HEAD_SHA" --arg run "$RUN_URL" --arg marker "$MARKER" '
+  # パスも指摘も PR の側が決められる。mention を通知させず、code span を閉じさせない。
+  # Claude が認証情報に触れた場合に備え、GitHub と Anthropic の token の形をした文字列は伏せる
+  def esc:
+    gsub("(gh[opsur]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-ant-[A-Za-z0-9_-]{20,})"; "[redacted]")
+    | gsub("@"; "@​");
   def code: gsub("`"; "'\''") | esc;
-  "<!-- claude-review -->",
+  $marker,
   "## claude-review",
   "",
   "対象: `\($sha)`",
@@ -64,12 +70,41 @@ source=$(printf '%s' "$verdict" | jq -r .source)
 readonly risk source
 
 gh api --method POST "repos/$REPO/pulls/$PR_NUMBER/reviews" \
-  -f event=COMMENT -f commit_id="$HEAD_SHA" -F body=@"$WORK_DIR/review.md" > /dev/null
+  -f event=COMMENT -f commit_id="$HEAD_SHA" -F body=@"$WORK_DIR/review.md" > "$WORK_DIR/new-review.json"
+new_review_id=$(jq -r .node_id "$WORK_DIR/new-review.json")
+readonly new_review_id
 
 # high でも state は success にする。必須でない check でも failure は PR を赤く見せるため、risk は description で示す
 gh api --method POST "repos/$REPO/statuses/$HEAD_SHA" \
   -f state=success -f context="$CONTEXT" -f description="risk: $risk ($source)" -f target_url="$RUN_URL" > /dev/null
 
-label_path=$(jq -rn --arg label "$TRIGGER_LABEL" '$label | @uri')
-readonly label_path
-gh api --method DELETE "repos/$REPO/issues/$PR_NUMBER/labels/$label_path" > /dev/null
+# 済みの印のラベルは gh-manage で宣言する。まだ無いリポジトリや付与の失敗では warning だけにし、job を止めない
+# (存在を先に確かめ、issues API に宣言の無いラベルを作らせない)
+done_path=$(jq -rn --arg label "$DONE_LABEL" '$label | @uri')
+readonly done_path
+if ! out=$(gh api "repos/$REPO/labels/$done_path" 2>&1); then
+  printf '::warning::label %s is not available, skip adding it: %s\n' "$DONE_LABEL" "$out"
+elif ! out=$(gh api --method POST "repos/$REPO/issues/$PR_NUMBER/labels" -f "labels[]=$DONE_LABEL" 2>&1); then
+  printf '::warning::failed to add label %s: %s\n' "$DONE_LABEL" "$out"
+fi
+
+trigger_path=$(jq -rn --arg label "$TRIGGER_LABEL" '$label | @uri')
+readonly trigger_path
+gh api --method DELETE "repos/$REPO/issues/$PR_NUMBER/labels/$trigger_path" > /dev/null
+
+# 前に書いたレビューを隠し、最新の 1 件だけを見せる。対象は、この token (viewer) が書き、
+# 本文がマーカーで始まり、まだ隠していないレビュー。PullRequestReview は Minimizable を実装する
+# shellcheck disable=SC2016 # GraphQL の変数で、shell の展開ではない
+readonly REVIEWS_QUERY='query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviews(last: 100) { nodes { id viewerDidAuthor isMinimized body } } } } }'
+# shellcheck disable=SC2016 # GraphQL の変数で、shell の展開ではない
+readonly MINIMIZE_MUTATION='mutation($id: ID!) { minimizeComment(input: {subjectId: $id, classifier: OUTDATED}) { minimizedComment { isMinimized } } }'
+gh api graphql -f query="$REVIEWS_QUERY" -f owner="${REPO%%/*}" -f name="${REPO#*/}" -F number="$PR_NUMBER" \
+  > "$WORK_DIR/reviews.json"
+jq -r --arg marker "$MARKER" --arg new "$new_review_id" '
+  .data.repository.pullRequest.reviews.nodes[]
+  | select(.viewerDidAuthor and (.isMinimized | not) and .id != $new and (.body | startswith($marker)))
+  | .id
+' "$WORK_DIR/reviews.json" > "$WORK_DIR/outdated-reviews.txt"
+while IFS= read -r review_id; do
+  gh api graphql -f query="$MINIMIZE_MUTATION" -f id="$review_id" > /dev/null
+done < "$WORK_DIR/outdated-reviews.txt"

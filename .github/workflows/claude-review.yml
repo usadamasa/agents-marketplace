@@ -5,7 +5,8 @@ name: claude-review
 # 固定パス (.github/claude-review/high-risk-paths.txt) に触れた差分は、レビューは行い、リスクだけを high に固定する。
 #
 # pull_request_target で動かし、workflow・prompt・script は base の commit から読む。PR は判定の定義を書き換えられない。
-# PR のコードは checkout も実行もしない。差分は compare API からテキストで取り、prompt に埋めて渡すだけにする。
+# PR のコードは checkout も実行もしない。Claude に渡すのは、差分と base の checkout (CLAUDE.md を含む) だけにする。
+# 差分は compare API からテキストで取って prompt に埋め、base は Read・Grep・Glob で読ませる。
 #
 # レビューは PR に claude-review ラベルを付けたときだけ動く。post job が書き終えたらラベルを外すので、
 # push の後にもう一度レビューするときはラベルを付け直す。
@@ -27,7 +28,7 @@ jobs:
   judge:
     if: github.event.label.name == 'claude-review'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     permissions:
       contents: read
     outputs:
@@ -53,17 +54,23 @@ jobs:
       - id: claude
         if: steps.prepare.outputs.call-claude == 'true'
         continue-on-error: true
-        timeout-minutes: 10
+        timeout-minutes: 15
         uses: anthropics/claude-code-action@v1.0.290
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # Claude の GitHub App と OIDC を使わず、この job の読み取りの token で動かす
           github_token: ${{ github.token }}
           prompt: ${{ steps.prepare.outputs.prompt }}
+          # 読めるのは作業ディレクトリ (base の checkout) の中だけにし、git の認証情報を置く .git も塞ぐ。
+          # 作業ディレクトリの外のうち、環境変数・一時ファイル・差分と prompt の置き場は名指しでも塞ぐ
+          settings: >-
+            {"permissions":{"blockReadsOutsideWorkingDirectories":true,
+            "deny":["Read(./.git/**)","Read(//proc/**)","Read(//tmp/**)","Read(//home/runner/work/_temp/**)"]}}
+          # Read・Grep・Glob で base を調べる分のターンを見込む (調べる 20 前後 + 答え)
           claude_args: >-
             --permission-mode default
-            --max-turns 5
-            --disallowedTools Bash,Edit,MultiEdit,Write,NotebookEdit,Read,Glob,Grep,LS,WebFetch,WebSearch,Task,Agent,Skill,TodoWrite
+            --max-turns 30
+            --disallowedTools Bash,Edit,MultiEdit,Write,NotebookEdit,WebFetch,WebSearch,Task,Agent,Skill,TodoWrite
             --json-schema '${{ steps.prepare.outputs.schema }}'
       - id: verdict
         env:
@@ -99,5 +106,6 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           WORK_DIR: ${{ runner.temp }}/claude-review
           TRIGGER_LABEL: ${{ github.event.label.name }}
+          DONE_LABEL: claude-reviewed
           VERDICT: ${{ needs.judge.outputs.verdict }}
         run: .github/claude-review/post.sh

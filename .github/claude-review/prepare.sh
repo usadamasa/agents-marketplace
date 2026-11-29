@@ -74,16 +74,12 @@ if [ "$diff_bytes" -gt "$MAX_DIFF_BYTES" ]; then
   finish false "差分が ${diff_bytes} bytes で、上限 ${MAX_DIFF_BYTES} bytes を超える" ""
 fi
 
-# 差分は run ごとに名前の変わる <diff-...> 要素に入れる。差分の側から要素を閉じて、続きを指示として
-# 読ませる形は渡さない。名前を当てられなくても、閉じ方に似た文字列は書き方を変えたものまで弾く
-if grep -Eiq '<[[:space:]]*/?[[:space:]]*diff' "$WORK_DIR/pr.diff"; then
-  finish false "差分が prompt の囲い (<diff ...>) に似た文字列を含む" ""
-fi
-
 if [ "$HAS_CLAUDE_TOKEN" != true ]; then
   finish false "secret CLAUDE_CODE_OAUTH_TOKEN が未設定で、Claude を呼べない" ""
 fi
 
+# 差分は run ごとに乱数の名前 (128 bit) を付けた <diff-...> 要素に入れる。差分の側は名前を当てられないので、
+# 要素を閉じて続きを指示として読ませることはできない
 tag="diff-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
 readonly tag
 prompt="$(sed "s/<diff>/<${tag}>/g" "$SCRIPT_DIR/prompt.md")
