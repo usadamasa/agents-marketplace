@@ -34,14 +34,14 @@ tagpr は `calendarVersioning` を設定すると、tag のうち次の条件を
 versionFile の中の `0.0.0` を探す。
 置き換え先が見つからないので、リリース PR の branch は `tagpr-from-0.0.0` になり、
 変わるファイルは `CHANGELOG.md` だけになる。
-semver (`1.2.0`) や v 付き (`v1.2.0`) の tag を打っても、tag が無いのと同じ結果になる。
+semver (`1.2.0`) や v 付き (`v1.2.0`) の tag を付けても、tag が無いのと同じ結果になる。
 
 - version を持つファイルを全部挙げる。`.claude-plugin/plugin.json` のほか、単一 plugin の
   `.claude-plugin/marketplace.json` や Codex 向けの `.codex-plugin/plugin.json` にもバージョンがあることがある。
   ファイルごとにバージョンが違えばユーザーへ上げる。
 - バージョンが `YYYY.0M0D.MICRO` の形なら手順 3 へ進む。
 - バージョンが semver など別の形のとき、または `plugin.json` に `version` が無いときは手順 2 へ進む。
-  そのバージョンを `plugin.json` へ書き写して起点の tag を打つ進め方は、上の理由で必ず失敗する。
+  そのバージョンを `plugin.json` へ書き写して起点の tag を付ける進め方は、上の理由で必ず失敗する。
   依頼者に「バージョンを `plugin.json` へ移して」と言われていても同じ。
 - `<repo>/.tagpr` と `<repo>/.github/workflows/tagpr.yaml` がまだ無い。あれば差分をユーザーに見せて判断を仰ぐ。
 - バージョンを手で上げるスクリプトや、バージョンを上げたかを検査する CI があれば、扱いをユーザーに問い合わせる。
@@ -53,7 +53,7 @@ semver (`1.2.0`) や v 付き (`v1.2.0`) の tag を打っても、tag が無い
 - 手順 1 で挙げたファイル全部の `version` を、今日の日付の `.0` にする (書式は冒頭の calver)。
   `plugin.json` に `version` が無ければ足す。
 - この変更だけで PR を作り、手順 3 のファイルより先に main へ merge する。
-  起点の tag はこのバージョンが入った main の commit に打つ。workflow と同じ PR にすると、
+  起点の tag はこのバージョンが入った main の commit に付ける。workflow と同じ PR にすると、
   merge した時点で workflow が起点の tag 無しで tagpr を実行し、`tagpr-from-0.0.0` のリリース PR を作る。
 - 既存の semver の tag は消さない。tagpr が無視するだけで、害は無い。
 - 最初のリリース PR が起点の tag と同じ日に出ると、提案のバージョンは `YYYY.0M0D.1` になる。正常な動き。
@@ -73,7 +73,7 @@ semver (`1.2.0`) や v 付き (`v1.2.0`) の tag を打っても、tag が無い
 action の固定は `github-ops:using-gh-actions-lock` skill に従う。
 `actions.lock` があれば `gh actions-lock` で lockfile を更新する。
 
-AGENTS.md / CLAUDE.md / README に tag を手で打つリリース手順があれば、
+AGENTS.md / CLAUDE.md / README に tag を手で付けるリリース手順があれば、
 tagpr がリリース PR を作ること・`version` を手で上げないことの 2 行に置き換える。手順を細かく書き直さない。
 
 ## 4. 手作業を一覧で渡す
@@ -81,8 +81,8 @@ tagpr がリリース PR を作ること・`version` を手で上げないこと
 `<owner>/<name>` とバージョンを埋めて、次の一覧をユーザーへ渡す。
 
 1〜2 は workflow を main へ merge する前に済ませる。
-tag の push は外へ出る操作なので、Claude のセッションからは打たない。
-コマンドはユーザーがプロンプトに `! <command>` と打って実行する形で渡す (出力がそのまま会話に載る)。
+tag の push は外へ出る操作なので、Claude のセッションからは実行しない。
+コマンドはユーザーがプロンプトに `! <command>` と入力して実行する形で渡す (出力がそのまま会話に載る)。
 
 1. tagpr 用の GitHub App が `<owner>/<name>` にインストールされているかをユーザーに確かめる。
    入っていなければ、App のインストール設定で対象のリポジトリに足してもらう。
@@ -90,14 +90,15 @@ tag の push は外へ出る操作なので、Claude のセッションからは
    gh-manage の [settings/base.yaml](https://github.com/usadamasa/gh-manage/blob/main/settings/base.yaml) が
    管理下の全リポジトリへ配るので、リポジトリへ個別に登録しない。
    `<owner>/<name>` が gh-manage の管理下になければ、先に管理下へ加えるかをユーザーに問い合わせる。
-2. 起点の tag を打つ。plugin.json の現在のバージョンと同じ名前 (v 無し) を、そのバージョンが入った main の commit に付ける。
+2. 起点の tag を作る。
+   plugin.json の現在のバージョンと同じ名前 (v 無し) を、そのバージョンが入った main の commit に付ける。
    手順 2 を通ったなら、その PR が入った commit になる。
    - commit を探す。出力の最後の行が、そのバージョンを入れた commit になる:
      `git log --format='%H %s' -S'"version": "<バージョン>"' origin/main -- .claude-plugin/plugin.json`
    - 何も出ないときは plugin.json の `"version":` の後の空白を確かめ、`-S` の文字列をファイルに合わせる。
      HEAD へ付けて済ませない。
    - `! git tag <バージョン> <commit>` → `! git push origin <バージョン>`
-   - calver の書式に合わない tag は無視される (手順 1)。tag の名前が `YYYY.0M0D.MICRO` の形か打つ前に見直す。
+   - calver の書式に合わない tag は無視される (手順 1)。tag の名前が `YYYY.0M0D.MICRO` の形か、tag を作る前に見直す。
 3. ファイルを置いた変更を PR にして merge する。
 4. 最初のリリース PR で確かめる。
    - 本文の `base_tag` が 2 の tag になっている

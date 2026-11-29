@@ -149,7 +149,8 @@ README には前提の一覧と `/<plugin>:setup` への案内だけを残し、
 ## sandbox との関係 (このハーネス固有)
 
 - `claude plugin marketplace add` と `claude plugin install` は `~/.claude/plugins/` へ書き込む。
-  そのため strict sandbox の Bash からは EPERM で失敗する。ユーザーに `! claude plugin install ...` の形で打ってもらう。
+  そのため strict sandbox の Bash からは EPERM で失敗する。
+  ユーザーに `! claude plugin install ...` の形で実行してもらう。
 - `claude -p` での headless 実行も同じ理由で、ユーザーの `!` 経由になる。
 - `claude plugin validate` は読み取りだけなので sandbox 内で通る。
 
@@ -162,7 +163,8 @@ README には前提の一覧と `/<plugin>:setup` への案内だけを残し、
 2. caller skill を作り、次の 4 通りで呼ぶ手順を書く。probe skill を `Skill` で bare 名と `<plugin>:probe` で呼ぶ。
    probe agent を `Agent` で bare 名と `<plugin>:probe-agent` で呼ぶ。
 3. `claude plugin validate --strict <dir>` を通す。
-4. ユーザーに `! claude plugin marketplace add <dir の絶対パス>` と `! claude plugin install <plugin>@<marketplace>` を打ってもらう。
-5. ユーザーに caller skill を呼ぶ prompt を `! claude -p "..."` で打ってもらい、置換された値と、
+4. ユーザーに `! claude plugin marketplace add <dir の絶対パス>` と
+   `! claude plugin install <plugin>@<marketplace>` を実行してもらう。
+5. ユーザーに caller skill を呼ぶ prompt を `! claude -p "..."` で実行してもらい、置換された値と、
    各呼び出しが解決したかを読む。
 6. 確かめ終えたら `claude plugin uninstall` と `claude plugin marketplace remove` で使い捨ての plugin を外す (これもユーザーの `!` 経由)。

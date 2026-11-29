@@ -11,15 +11,15 @@ description: >-
 ## 役割の分担
 
 github-ops に同梱した Go の CLI `repo-scan` が、検出 (`repo-scan`) と同期の実行 (`repo-scan sync`) を担う。
-Claude は repo-scan を打って JSON を読み、トピックの確認・キャッチアップ・報告を受け持つ。
-fetch・merge・rebase・stash を Claude が git で直接打つことはしない。
+Claude は repo-scan を実行して JSON を読み、トピックの確認・キャッチアップ・報告を受け持つ。
+fetch・merge・rebase・stash を Claude が git で直接実行することはしない。
 
 前提コマンドは Go (repo-scan のビルド)、ghq、git 2.31 以降。
 repo-scan が sandbox の外で動く設定が要る。設定の形は github-ops の README の「利用者の設定」にある。
 
-## repo-scan の打ち方
+## repo-scan の呼び出し方
 
-- repo-scan は `~/.claude/plugins/data/github-ops-usadamasa/bin/repo-scan` の字面のまま、クォートせずに打つ。
+- repo-scan は `~/.claude/plugins/data/github-ops-usadamasa/bin/repo-scan` の字面のまま、クォートせずに書く。
   `~` を絶対パスや `$HOME` に替えない
 - 1 回の Bash 呼び出しに repo-scan の 1 文だけを書く。パイプ、リダイレクト、`cd` や変数の前置き、`$(...)` を付けない
 - 字面を変えたり前置きを付けたりすると sandbox の外で動く設定に当たらず、sandbox の中で git の書き込みが落ちる
@@ -42,11 +42,11 @@ repo-scan は、github-ops の SessionStart hook がソースの変わったと�
 test -x ~/.claude/plugins/data/github-ops-usadamasa/bin/repo-scan
 ```
 
-無ければ (exit 1) ここで止め、git を直接打つ手順で代わりに進めない。
+無ければ (exit 1) ここで止め、git を直接実行する手順で代わりに進めない。
 利用者には次を伝える。
 
 - Go が要る。入っていなければ <https://go.dev/doc/install> から入れる
-- 再ビルドは次のコマンドで行う。Claude Code の中なら先頭に `!` を付けて打つ
+- 再ビルドは次のコマンドで行う。Claude Code の中なら先頭に `!` を付けて入力する
 
   ```bash
   CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" "${CLAUDE_PLUGIN_ROOT}/scripts/build-repo-scan.sh"
@@ -87,14 +87,14 @@ Step 4 の `sync` に ghq のリポジトリ名 (`name`・`owner/name`・`host/o
 
 ### Step 4: 同期を実行
 
-Step 1 と同じ `--owner` を付けて打つ。全件の同期は fetch を対象の数だけ行うので、
+Step 1 と同じ `--owner` を付けて実行する。全件の同期は fetch を対象の数だけ行うので、
 Bash の timeout を 600000 (10 分) にする。途中で打ち切られると、退避した stash が戻らずに残りうる。
 
 ```bash
 ~/.claude/plugins/data/github-ops-usadamasa/bin/repo-scan sync
 ```
 
-1 本に絞るときは `sync <repo>` と打つ。`<repo>` は scan の対象でなくてよい。
+1 本に絞るときは `sync <repo>` の形で実行する。`<repo>` は scan の対象でなくてよい。
 
 出力 JSON の `repos[]` の要素は次のキーを持つ。
 
@@ -115,7 +115,7 @@ Bash の timeout を 600000 (10 分) にする。途中で打ち切られると�
 | reason | 状態 | 次の手 |
 | ---- | ---- | ---- |
 | `rebase_failed` | rebase を abort し、ブランチと dirty は sync の前のまま | コンフリクトの解決を渡す |
-| `dirty_overlap` | 何もしていない。`detail` が重なったパス | dirty を commit か片付けてから打ち直すよう利用者に伝える |
+| `dirty_overlap` | 何もしていない。`detail` が重なったパス | dirty を commit か片付けて再実行するよう利用者に伝える |
 | `stash_failed` | 何もしていない | `detail` を添えて利用者に上げる |
 | `stash_restore_failed` / `restore_failed` | 元に戻しきれていない。`stash` に退避した変更の SHA がある | worktree のパスと `stash` の SHA を添えて利用者に上げる |
 
@@ -124,7 +124,8 @@ Bash の timeout を 600000 (10 分) にする。途中で打ち切られると�
 - `error` や `detail` に `Operation not permitted` や `could not lock` が出る
 - 全リポジトリの `error` が同じ `fetch: ...` になる
 
-打ち方を「repo-scan の打ち方」と見比べ、合っていれば README の「利用者の設定」が済んでいないことを利用者に伝えて止める。
+実際の呼び出しを「repo-scan の呼び出し方」と見比べ、合っていれば README の「利用者の設定」が
+済んでいないことを利用者に伝えて止める。
 
 ### Step 5: 要手動対応を渡す
 
