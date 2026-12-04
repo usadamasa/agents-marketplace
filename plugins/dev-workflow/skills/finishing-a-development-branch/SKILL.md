@@ -70,7 +70,8 @@ push が拒否されたら、原因 (リモートが進んでいる、保護ブ�
 
 push したら、PR の head の commit の run を待つ。待つ対象は commit で決める
 (APPENDIX「PR でなく commit で待つ理由」)。push したら、その場で `git rev-parse HEAD` の sha を控える。
-手順 6 で worktree を抜けた後は、cwd の HEAD がマージ先を指すため、控えた sha と PR の `headRefOid` を比べる。
+手順 6 で worktree を抜けた後は、cwd の HEAD が元のチェックアウトのブランチを指すため、
+控えた sha と PR の `headRefOid` を比べる。
 push の直後は `headRefOid` が前の commit を返すことがあるので、控えた sha と一致するまで 30 秒ほど置いて
 取り直す。5 分たっても一致しなければ、PR の head が別の commit を指しているとユーザーへ報告する。
 `gh run list --commit` には、控えた sha (`git rev-parse HEAD` の出力) を 40 桁のまま渡す。`git pull` や
@@ -147,7 +148,7 @@ gh run list --commit <sha> --json databaseId,workflowName,status,conclusion,crea
    | 状態 | 実行すること |
    | ---- | ---- |
    | 2 つの設定が `true` で、base に必須チェックがある | `gh pr merge <num> --auto <方式>` |
-   | それ以外 | マージ先のブランチで `git pull --ff-only` し、PR の最新の commit の run が通るのを手順 5 の「CI を待つ」で待ってから `gh pr merge <num> --delete-branch <方式>` |
+   | それ以外 | PR の最新の commit の run が通るのを手順 5 の「CI を待つ」で待ってから `gh pr merge <num> --delete-branch <方式>`。マージしたら手順 7 へ進む |
 
    `--auto` は、必須チェックが通っていなければ auto-merge を付けて CI 待ちを GitHub に任せ、通っていれば
    その場でマージする。必須チェックが無い base や `allow_auto_merge` が無効のリポジトリでは、CI の途中でも
@@ -157,8 +158,8 @@ gh run list --commit <sha> --json databaseId,workflowName,status,conclusion,crea
 
    | 結果 | 報告 |
    | ---- | ---- |
-   | `state` が `MERGED` | マージした。裏で CI を待っていれば `TaskStop` で止める。worktree を使っていなければ、マージ先のブランチで `git pull --ff-only` し、ローカルのブランチを `git branch -d` で消す |
-   | `autoMergeRequest.mergeMethod` が入っている | auto-merge を設定し、必須チェックの通過を待っている。マージ済みとは書かない |
+   | `state` が `MERGED` | マージした。裏で CI を待っていれば `TaskStop` で止め、手順 7 へ進む |
+   | `autoMergeRequest.mergeMethod` が入っている | auto-merge を設定し、必須チェックの通過を待っている。マージ済みとは書かず、元のチェックアウトは未同期で、マージ後に手順 7 で揃えると書く。次に呼ばれたとき `MERGED` を確かめてから手順 7 へ進む |
 
    待っている間に CI が落ちても auto-merge は外れない。直して push すれば、通った時点でマージされる。
    PR を Draft に戻すと auto-merge は外れる。auto-merge が待つのは必須チェックだけで、必須でないチェックが
@@ -166,6 +167,41 @@ gh run list --commit <sha> --json databaseId,workflowName,status,conclusion,crea
 
 手順 6 の 4 を飛ばして、ほかの PR が base にしているブランチを消すと、GitHub はその PR を retarget せずに閉じる。
 閉じた PR は base を変えられず、reopen もできない ([cli/cli#14223](https://github.com/cli/cli/issues/14223))。
+
+## 7. 元のチェックアウトを揃える
+
+PR が `MERGED` になったら、元のチェックアウトのマージ先のブランチを origin に揃える。元のチェックアウトは、
+worktree を使ったなら手順 6 の 2 で戻った cwd、使っていなければ作業した cwd になる。どちらでも cwd で次を打つ。
+
+```bash
+git fetch origin <base-branch>
+git branch --show-current
+git status --porcelain
+```
+
+元のチェックアウトは別のセッションも使うので、利用者の作業に触れない打ち方を、上の行から順に当てはめて選ぶ。
+
+| 状態 | 実行すること |
+| ---- | ---- |
+| `git status --porcelain` が空でない | 揃えずに止まる。未同期であることと、出力のファイルを報告する |
+| ブランチがマージ先 | `git merge --ff-only origin/<base-branch>` |
+| ブランチが今マージした作業ブランチ | `git switch <base-branch>`、`git merge --ff-only origin/<base-branch>` |
+| それ以外のブランチ | `git fetch origin <base-branch>:<base-branch>`。checkout を変えずにローカルのマージ先だけを fast-forward で進める (冒頭の fetch は origin/ の ref しか進めない) |
+
+`git switch`、`--ff-only`、`git fetch origin <base-branch>:<base-branch>` が拒否されたら (ローカルのマージ先が
+分岐している、別の worktree がマージ先を checkout している)、そのまま止めて拒否の文を報告する。揃えるために
+reset や force は使わない。
+
+表の行を実行した後 (止まった行でも)、今マージした作業ブランチを片付ける。`gh pr merge --delete-branch` は
+ローカルのブランチも消すことがあり、`ExitWorktree` の `remove` も消すことがある。どの経路でも、残っているかを
+次の項目で確かめてから消す。
+
+- `git branch --list <feature-branch>` が空なら、既に消えているので、することは無い。
+- `git worktree list` のどの行にも `[<feature-branch>]` が無ければ、`git branch -d <feature-branch>` で消す。
+  あれば消さずに、checkout している worktree のパスを報告する。
+- `-d` が `not fully merged` で拒否されたら (squash や rebase でマージした、マージ先を揃えずに止まった)、
+  `git rev-parse <feature-branch>` と PR の `headRefOid` を比べる。同じなら `git branch -D <feature-branch>` で消し、
+  違えば消さずに報告する。
 
 ## APPENDIX: PR でなく commit で待つ理由
 
