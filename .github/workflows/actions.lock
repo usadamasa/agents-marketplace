@@ -6,6 +6,9 @@ workflows:
     '.github/workflows/claude-review.yml':
         - 'actions/checkout@v7.0.1'
         - 'usadamasa/gh-manage@main'
+    '.github/workflows/nix-cache.yaml':
+        - 'actions/checkout@v7.0.1'
+        - 'usadamasa/gh-manage@main'
     '.github/workflows/validate.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-go@v7.1.0'
@@ -62,7 +65,7 @@ dependencies:
         repo_id: 512644635
     'usadamasa/gh-manage@main':
         ref: 'main'
-        commit: 'sha1-c18a6d8c1c18fe502d5e5b7dc416e32804d47d75'
+        commit: 'sha1-af8e919e21894febd15cc8d9a01637cf2cda8bbf'
         owner_id: 513226
         repo_id: 1390013800
         uses:
