@@ -124,10 +124,8 @@ jobs:
         with:
           persist-credentials: false
       # bats・bash・direnv は flake.nix の devShell から取る。テストの対象のスクリプトはテストの中で
-      # /bin/bash を明示して動かす
+      # /bin/bash を明示して動かす。nix store の cache は nix-cache.yaml が main で保存する
       - uses: usadamasa/gh-manage/actions/setup-nix@main
-        with:
-          cache: false
       # harness の bats は、テストの中で Go のバイナリをビルドする
       - if: needs.changes.outputs.bats-go-version != ''
         uses: actions/setup-go@v7.1.0
