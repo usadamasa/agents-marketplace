@@ -35,11 +35,26 @@ dependencies:
         repo_id: 986421638
         uses:
             - 'oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6'
+    'determinatesystems/nix-installer-action@v23':
+        ref: 'v23'
+        commit: 'sha1-3138316df39ed29be04236d7ffc686fa525866aa'
+        owner_id: 80991770
+        repo_id: 588678074
     'dorny/paths-filter@v4.0.3':
         ref: 'v4.0.3'
         commit: 'sha1-ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d'
         owner_id: 1588572
         repo_id: 265601040
+    'nicknovitski/nix-develop@v1.2.1':
+        ref: 'v1.2.1'
+        commit: 'sha1-9be7cfb4b10451d3390a75dc18ad0465bed4932a'
+        owner_id: 151337
+        repo_id: 706956179
+    'nix-community/cache-nix-action@v7.0.2':
+        ref: 'v7.0.2'
+        commit: 'sha1-7df957e333c1e5da7721f60227dbba6d06080569'
+        owner_id: 33221035
+        repo_id: 660071037
     'oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6':
         ref: 'v2.2.0'
         commit: 'sha1-0c5077e51419868618aeaa5fe8019c62421857d6'
@@ -47,8 +62,11 @@ dependencies:
         repo_id: 512644635
     'usadamasa/gh-manage@main':
         ref: 'main'
-        commit: 'sha1-687d88b7228fc916ecf6294c4e52dfa11fb321ed'
+        commit: 'sha1-c18a6d8c1c18fe502d5e5b7dc416e32804d47d75'
         owner_id: 513226
         repo_id: 1390013800
         uses:
             - 'anthropics/claude-code-action@v1.0.290'
+            - 'determinatesystems/nix-installer-action@v23'
+            - 'nicknovitski/nix-develop@v1.2.1'
+            - 'nix-community/cache-nix-action@v7.0.2'
