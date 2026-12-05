@@ -64,12 +64,9 @@ socket 許可を隣のキーへ書くと schema エラーにならず無視さ�
 
 ## クイックリファレンス
 
-### インストールと実行
+### 実行
 
 ```bash
-# インストール
-brew install bats-core
-
 # テスト実行 (ハング時の暴走を防ぐため timeout を付ける)
 timeout 60 bats tests/                    # 全テスト
 timeout 60 bats tests/my-test.bats        # 特定ファイル
