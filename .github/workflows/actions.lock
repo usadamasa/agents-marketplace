@@ -6,9 +6,6 @@ workflows:
     '.github/workflows/claude-review.yml':
         - 'actions/checkout@v7.0.1'
         - 'usadamasa/gh-manage@main'
-    '.github/workflows/nix-cache.yaml':
-        - 'actions/checkout@v7.0.1'
-        - 'usadamasa/gh-manage@main'
     '.github/workflows/validate.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-go@v7.1.0'
