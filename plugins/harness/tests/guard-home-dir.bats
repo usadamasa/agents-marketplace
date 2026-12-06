@@ -1,5 +1,7 @@
 #!/usr/bin/env bats
 # guard-home-dir (Go バイナリ) のテスト
+# 各 @test は別の subshell で動き、XDG_CONFIG_HOME は setup が毎回 export し直すので、SC2030/SC2031 は誤検知
+# shellcheck disable=SC2030,SC2031
 bats_require_minimum_version 1.5.0
 
 setup_file() {
