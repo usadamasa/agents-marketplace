@@ -52,7 +52,8 @@ direnv status
    foreground の `sleep` を止める)。同じリポジトリのまま `.envrc` や `flake.lock` を変えたときは `DIRENV_DIR` が初めから cwd を指すので、5 の結果で確かめる
 5. `which -a <tool>` の先頭がリポジトリの固定した場所 (`…/aquaproj-aqua/bin/` か `/nix/store/…`) を指すのを
    確かめる (ツール自身の `--version` でもよい)。`command -v` は zsh のコマンドハッシュが古いまま残ると、
-   PATH が変わった後も前の場所を返すので、判定に使わない
+   PATH が変わった後も前の場所を返すので、判定に使わない。ハッシュを消す `hash -r` は、worktree 隔離の
+   セッションでは拒否される (sandbox で失敗したときの切り分けの skill が持つ)
 
 4 か 5 を実行し直しても hook の timeout (15 秒) を過ぎて変わらないときは、hook が評価の途中で打ち切られ、
 env を書かずに終わっている。nix の初回や `flake.lock` 更新直後に起きる。`nix develop --command true` を

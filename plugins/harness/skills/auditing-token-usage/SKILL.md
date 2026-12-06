@@ -30,11 +30,11 @@ harness に同梱した Go のソースから、SessionStart hook が
 - Go が入っているかをユーザーに確かめる。SessionStart hook は Go が無いとビルドせずに終わる
 - hook でのビルドが失敗していれば、原因は `~/.claude/plugins/data/harness-usadamasa/build-analyze-tokens.log` にある
 
-原因を除いたら、セッションを開き直して hook にビルドし直させる。
-開き直さずに続けたいときは、ユーザーに次を実行してもらう。ビルドの置き場は sandbox の中から書けないことがある。
+原因を除いたら、ビルドの置き場は sandbox の中から書けないことがあるので、次のコマンドはユーザーに実行してもらう。
+Claude Code の中で実行するなら、先頭に `!` を付けるよう伝える。
 
 ```bash
-CLAUDE_PLUGIN_DATA=~/.claude/plugins/data/harness-usadamasa "${CLAUDE_PLUGIN_ROOT}/scripts/build-analyze-tokens.sh"
+CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" "${CLAUDE_PLUGIN_ROOT}/scripts/build-analyze-tokens.sh"
 ```
 
 依頼をフラグに写す。
