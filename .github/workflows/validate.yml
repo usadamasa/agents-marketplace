@@ -139,6 +139,22 @@ jobs:
           BATS_PLUGINS: ${{ needs.changes.outputs.bats-plugins }}
         run: jq -r '.[]' <<<"$BATS_PLUGINS" | xargs scripts/run-bats.sh
 
+  # shellcheck と actionlint は flake.nix の devShell のバージョンで回す。
+  # actionlint は PATH の shellcheck で workflow の run: も検査する
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: usadamasa/gh-manage/actions/setup-nix@main
+        with:
+          cache: false
+      # git ls-files の失敗を拾えるよう、pipefail の付く shell: bash で動かす
+      - shell: bash
+        run: git ls-files -z '*.sh' '*.bash' '*.bats' | xargs -0 shellcheck
+      - run: actionlint
+
   # Branch Ruleset の required status check にはこのジョブだけを登録する
   ci-status-check:
     needs:
@@ -146,6 +162,7 @@ jobs:
       - bats-test
       - changes
       - go-test
+      - lint
       - validate
     if: always()
     runs-on: ubuntu-slim
