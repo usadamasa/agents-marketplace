@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>あなたのネクサス課題</title>
 <!--
-  ネクサス課題ワークシート (『組織の壁を越える』序章 図1.3)
+  ネクサス課題ワークシート (『組織の壁を越える』序章 図Ⅰ.3)
 
   編集するのは下部の <script id="nexus-data"> の JSON だけ。
   HTML / CSS / 描画スクリプトには触らない。
@@ -363,7 +363,7 @@
     const meta = data.meta || {};
     const h = el("header", "sheet-head");
     h.appendChild(el("h1", null, meta.title || "あなたのネクサス課題"));
-    h.appendChild(el("p", "source", "『組織の壁を越える――「バウンダリー・スパニング」6つの実践』序章 図1.3 のワークシート"));
+    h.appendChild(el("p", "source", "『組織の壁を越える――「バウンダリー・スパニング」6つの実践』序章 図Ⅰ.3 のワークシート"));
     const row = el("div", "meta-row");
     [["記入者", meta.owner], ["対象", meta.context], ["実施日", meta.date]].forEach(([k, v]) => {
       if (!has(v)) return;

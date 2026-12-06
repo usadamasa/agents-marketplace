@@ -40,6 +40,7 @@ Bash は原則 sandbox (Seatbelt) 内で動き、`sandbox.excludedCommands` の�
 | リポジトリのツールが `command not found` | sandbox ではなく、Bash の環境から direnv の env が外れた | PATH を解決する skill に従う |
 | `PreToolUse:<ツール名> hook error:` の後に deny の理由の文が続く | guard hook (sandbox とは別の層) | 理由の文に従う |
 | `EnterWorktree` の後か `isolation: "worktree"` の subagent で、git を含むコマンドが `a worktree-isolated session's git operations must target its own worktree` (subagent では `session's` が `agent's` になる) で拒否される | Claude Code 本体の worktree 隔離 (sandbox・guard とは別の層)。git と同じコマンドに、`$HOME` 以外の変数展開か、`eval` `complete` だけの引数 (grep のパターンでも) がある | git の引数は字面どおりに書き、変数展開や `eval` `complete` だけの引数を含む文は git と別の Bash 呼び出しに分ける。パスは `$TMPDIR` でなく cwd 相対の `./tmp` で書く |
+| `EnterWorktree` の後、`hash -r` が git を含まないのに `runs a string through hash` と同じ文で拒否される | 同じ worktree 隔離。`hash` は git が無くても拒否される | 書き方を変えても通らない。zsh のコマンドハッシュを消す代わりに、`which -a` で PATH を引き直して確かめる |
 | ホーム配下のディレクトリで、Read などのツールと `find` `du` `tree` `ls -R` だけ deny される | guard-home-dir hook (sandbox とは別の層)。許すのは cwd と `~/.claude` と、guard-home-dir.yaml に書いたディレクトリだけ | 対象のディレクトリを guard-home-dir.yaml に足すよう、ユーザーに頼む (場所と書き方は deny の文言にある)。足さないなら `ls -l` と `rg -n` で読む。サイズは `ls -l` の合計で足りる |
 
 sandbox 起因の失敗は再現性がある。リトライで通ったなら、実行し直した形がたまたま照合に一致しただけで原因は残っている。
@@ -137,7 +138,8 @@ Anthropic の回答は "not planned" ([anthropics/claude-code#34876](https://git
 1. 形が照合から外れていないかを確かめ、外れていれば書き直す (設定の変更より先)
 2. 接続先が足りないなら `sandbox.network.allowedDomains` への追加を提案する
 3. sandbox 内では動作しない CLI なら `excludedCommands` への追加を提案する。write 操作のある CLI は、
-   書き込みを止める guard-bash のルールも同じ変更に含める
+   書き込みを止める guard-bash のルールを harness plugin へ先に入れ、update した後に設定を足す。
+   設定が先に入ると、guard の無いまま write が sandbox の外で動く期間ができる
 4. 書き込み先が足りないなら `sandbox.filesystem.allowWrite` への追加を提案する
 
 設定は事前に網羅せず、必要が判明した時点で足す。`excludedCommands` のパターンは `<command> *` の形。

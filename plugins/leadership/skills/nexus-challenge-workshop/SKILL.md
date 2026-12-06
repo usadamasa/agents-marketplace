@@ -1,6 +1,6 @@
 ---
 name: nexus-challenge-workshop
-description: Use when the user wants to identify or frame the one cross-boundary challenge worth focusing on — running or facilitating the「あなたのネクサス課題」activity from『組織の壁を越える』(Boundary Spanning Leadership / CCL), naming a challenge as an「いかに〜するか」headline, filling the 図1.3 four-quadrant circle (何?/なぜ?/どのように?/もし〜なら?), or when they say things like サイロを壊したい, 部門横断の課題を整理したい, 越境, バウンダリー・スパニング, ネクサス課題. Not for generic goal setting or OKR drafting.
+description: Use when the user wants to identify or frame the one cross-boundary challenge worth focusing on — running or facilitating the「あなたのネクサス課題」activity from『組織の壁を越える』(Boundary Spanning Leadership / CCL), naming a challenge as an「いかに〜するか」headline, filling the 図Ⅰ.3 four-quadrant circle (何?/なぜ?/どのように?/もし〜なら?), or when they say things like サイロを壊したい, 部門横断の課題を整理したい, 越境, バウンダリー・スパニング, ネクサス課題. Not for generic goal setting or OKR drafting.
 ---
 
 # ネクサス課題ワークショップ

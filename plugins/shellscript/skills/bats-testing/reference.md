@@ -94,7 +94,8 @@ jq() { COUNT=$((COUNT + 1)); exec /usr/bin/env jq "$@"; }
 jq() { COUNT=$((COUNT + 1)); printf '%s\t%s\n' "Bash" "$MOCK_CMD"; }
 ```
 
-対象コマンドの実際の出力が要るなら、テストが期待する固定値を `printf` で返す方式にする。
+モックは本物の出力の代わりに、テストが期待する固定値を `printf` で返す。
+本物の出力が要るテストでは、回数を数えるモックを PATH に置かない。
 
 ### モックの読み込み順序
 
@@ -240,8 +241,9 @@ _peco_gcop_list_branches() {
 }
 
 _peco_gcop_checkout() {
+  # コアロジック: 実行するコマンドを BUFFER に組む
   local branch="$1"
-  git checkout "$branch"
+  BUFFER="git checkout $branch"
 }
 
 peco-gcop() {
@@ -267,7 +269,7 @@ peco-gcop() {
 # ❌ BUFFER の変更が確認できない
 @test "BUFFER が設定される" {
   run _peco_gcop_checkout "branch"
-  [[ "$BUFFER" == *"cd"* ]]  # 失敗
+  [ "$BUFFER" = "git checkout branch" ]  # 失敗
 }
 
 # ✅ 直接実行して変数を確認
@@ -276,7 +278,7 @@ peco-gcop() {
   _peco_gcop_checkout "branch"
   local status=$?
   [ "$status" -eq 0 ]
-  [[ "$BUFFER" == *"cd"* ]]  # 成功
+  [ "$BUFFER" = "git checkout branch" ]  # 成功
 }
 ```
 
@@ -310,7 +312,8 @@ trap "rm -f '$tmp_file'" EXIT
 
 **解決**:
 - ファイルパスを確認
-- `.sh` 拡張子を省略: `load 'helpers/mock'` (not `load 'helpers/mock.sh'`)
+- `.sh` のファイルは拡張子まで書く: `load 'helpers/mock.sh'`。`load` が補う拡張子は `.bash` なので、
+  `load 'helpers/mock'` は `helpers/mock.bash` と `helpers/mock` を探し、`helpers/mock.sh` を見つけない
 
 ### command not found: bindkey
 
