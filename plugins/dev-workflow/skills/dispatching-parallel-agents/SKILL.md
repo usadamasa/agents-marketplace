@@ -1,172 +1,69 @@
 ---
 name: dispatching-parallel-agents
-description: Use when facing 2+ independent tasks that can be worked on without shared state or sequential dependencies
+description: 独立した複数の作業を subagent に並列で任せるとき、委譲の brief を書くときに使う。
 ---
 
-# Dispatching Parallel Agents
+# dispatching-parallel-agents
 
-## Overview
+作業を subagent に委譲するかを決め、委譲するなら起こし方を選び、返ってきた結果を統合する。
 
-You delegate tasks to specialized agents with isolated context. By precisely crafting their instructions and context, you ensure they stay focused and succeed at their task. They should never inherit your session's context or history — you construct exactly what they need. This also preserves your own context for coordination work.
+## 委譲するかを決める
 
-When you have multiple unrelated failures (different test files, different subsystems, different bugs), investigating them sequentially wastes time. Each investigation is independent and can happen in parallel.
+次のときは subagent に委譲する。
 
-**Core principle:** Dispatch one agent per independent problem domain. Let them work concurrently.
+- 作業どうしが独立しているとき (別のテストファイル、別のサブシステム)。並列に実行すると待ち時間が縮む。
+- 多くのファイルを横断して読む調査のとき。自分の context には結論だけが残る。
+- 自分の読みに引きずられない読みが欲しいとき。
 
-## When to Use
+次のときは委譲せず、自分で進める。
 
-```dot
-digraph when_to_use {
-    "Multiple failures?" [shape=diamond];
-    "Are they independent?" [shape=diamond];
-    "Single agent investigates all" [shape=box];
-    "One agent per problem domain" [shape=box];
-    "Can they work in parallel?" [shape=diamond];
-    "Sequential agents" [shape=box];
-    "Parallel dispatch" [shape=box];
+- 失敗どうしが同じファイルや同じ呼び出しの経路に出ているとき。1 つ直すと他も直ることがあり、まとめて調べたほうが
+  原因に早く届く。
+- 何が壊れているかまだ分からない探索の段階のとき。
+- 対象が分かっていて、数回のツール呼び出しで済むとき。brief を書いて報告を読む手間のほうが、自分で調べる手間より大きい。
+- 同じファイルや資源を触るとき。並列に実行すると干渉する。
 
-    "Multiple failures?" -> "Are they independent?" [label="yes"];
-    "Are they independent?" -> "Single agent investigates all" [label="no - related"];
-    "Are they independent?" -> "Can they work in parallel?" [label="yes"];
-    "Can they work in parallel?" -> "Parallel dispatch" [label="yes"];
-    "Can they work in parallel?" -> "Sequential agents" [label="no - shared state"];
-}
-```
+## 起こし方を選ぶ
 
-**Use when:**
-- 3+ test files failing with different root causes
-- Multiple subsystems broken independently
-- Each problem can be understood without context from others
-- No shared state between investigations
+- 会話の文脈 (決めた判断、試した結果) が要る作業は fork で起こす。
+- brief で足りる作業は、新しい agent で起こす。agent は brief に書いたことしか知らないので、目的・対象
+  (絶対パス、コマンド、エラーの全文)・返す形・範囲の外を自己完結で書く。brief の制約は、観測した失敗に
+  基づくものか、未検証の前提かを書き分ける。
+- 1 つの応答に複数の Agent 呼び出しを並べると、それらは並列に実行される。1 応答に 1 つずつ出すと、1 つずつ順に実行される。
 
-**Don't use when:**
-- Failures are related (fix one might fix others)
-- Need to understand full system state
-- Agents would interfere with each other
-
-## The Pattern
-
-### 1. Identify Independent Domains
-
-Group failures by what's broken:
-- File A tests: Tool approval flow
-- File B tests: Batch completion behavior
-- File C tests: Abort functionality
-
-Each domain is independent - fixing tool approval doesn't affect abort tests.
-
-### 2. Create Focused Agent Tasks
-
-Each agent gets:
-- **Specific scope:** One test file or subsystem
-- **Clear goal:** Make these tests pass
-- **Constraints:** Don't change other code
-- **Expected output:** Summary of what you found and fixed
-
-### 3. Dispatch in Parallel
-
-Issue all three subagent dispatches in the same response — they run in parallel:
-
-```text
-Subagent (general-purpose): "Fix agent-tool-abort.test.ts failures"
-Subagent (general-purpose): "Fix batch-completion-behavior.test.ts failures"
-Subagent (general-purpose): "Fix tool-approval-race-conditions.test.ts failures"
-# All three run concurrently.
-```
-
-Multiple dispatch calls in one response = parallel execution. One per response = sequential.
-
-### 4. Review and Integrate
-
-When agents return:
-- Read each summary
-- Verify fixes don't conflict
-- Run full test suite
-- Integrate all changes
-
-## Agent Prompt Structure
-
-Good agent prompts are:
-1. **Focused** - One clear problem domain
-2. **Self-contained** - All context needed to understand the problem
-3. **Specific about output** - What should the agent return?
+brief の例を次に示す。
 
 ```markdown
-Fix the 3 failing tests in src/agents/agent-tool-abort.test.ts:
+src/agents/agent-tool-abort.test.ts の失敗している 3 件を直してください。
 
-1. "should abort tool with partial output capture" - expects 'interrupted at' in message
-2. "should handle mixed completed and aborted tools" - fast tool aborted instead of completed
-3. "should properly track pendingToolCount" - expects 3 results but gets 0
+1. "should abort tool with partial output capture": message に 'interrupted at' が無い
+2. "should handle mixed completed and aborted tools": 速い tool が completed でなく aborted になる
+3. "should properly track pendingToolCount": 3 件を期待して 0 件
 
-These are timing/race condition issues. Your task:
+タイミングの問題に見えますが、未検証です。決め打ちのタイムアウトを延ばすと、
+原因を残したまま症状だけが消えるので、原因を突き止めてから直してください。
+production のコードを直す必要があれば直してかまいません。ほかのテストファイルは範囲の外です。
 
-1. Read the test file and understand what each test verifies
-2. Identify root cause - timing issues or actual bugs?
-3. Fix by:
-   - Replacing arbitrary timeouts with event-based waiting
-   - Fixing bugs in abort implementation if found
-   - Adjusting test expectations if testing changed behavior
-
-Do NOT just increase timeouts - find the real issue.
-
-Return: Summary of what you found and what you fixed.
+返す形: 原因と、変えたファイルと内容の要約。
 ```
 
-## Common Mistakes
+## 共有する文書を分ける
 
-**❌ Too broad:** "Fix all the tests" - agent gets lost
-**✅ Specific:** "Fix agent-tool-abort.test.ts" - focused scope
+共有する表や節は 1 つの agent に持たせるか、各 agent には触らせずに、委譲した側が最後に 1 回書く。
+コードは継ぎ目が分かれていればぶつからないが、README の表や、どの agent も触る SKILL.md の節はぶつかる。
+2 つの agent が同じ節を書くと、委譲した側は両方の版を読み比べ、1 つの節へまとめ直す手間を負う。
 
-**❌ No context:** "Fix the race condition" - agent doesn't know where
-**✅ Context:** Paste the error messages and test names
+## 統合する前に重ねて確かめる
 
-**❌ No constraints:** Agent might refactor everything
-**✅ Constraints:** "Do NOT change production code" or "Fix tests only"
+マージの前に、リポジトリの外の一時 worktree へ全ブランチを重ね (`git worktree add ../integ origin/main` の後に
+各ブランチを merge)、そこで検査する。衝突と、合わせた結果が通るかが、本番のマージの前に分かる。
 
-**❌ Vague output:** "Fix it" - you don't know what changed
-**✅ Specific:** "Return summary of root cause and changes"
+## worktree から起こすとき
 
-**❌ Shared docs:** Code with separate seams doesn't collide, but the README table and the SKILL.md section every agent touches will. Two agents writing the same section means merging content by hand.
-**✅ Doc ownership:** Give the shared table or section to one agent, or tell every agent "don't touch README/SKILL.md; the dispatching session writes them once at the end". Before merging, stack all branches in a scratch worktree outside the repository (`git worktree add ../integ origin/main`, merge each) and run the checks there. Conflicts, and whether the combined result passes, show up before the real merge.
+worktree のセッションから起こした agent は、その worktree を cwd として引き継ぐ。agent が終わる前に
+`ExitWorktree` の `remove` で抜けると、ディレクトリが消え、agent の Bash がすべて失敗する。agent が
+返ってきてから抜ける。
 
-Agents dispatched from a worktree session inherit that worktree as their cwd. Wait for them to finish before leaving with `ExitWorktree` `remove`; once the directory is gone, their Bash calls fail because the working directory no longer exists.
+## 完了条件
 
-## When NOT to Use
-
-**Related failures:** Fixing one might fix others - investigate together first
-**Need full context:** Understanding requires seeing entire system
-**Exploratory debugging:** You don't know what's broken yet
-**Shared state:** Agents would interfere (editing same files, using same resources)
-
-## Real Example from Session
-
-**Scenario:** 6 test failures across 3 files after major refactoring
-
-**Failures:**
-- agent-tool-abort.test.ts: 3 failures (timing issues)
-- batch-completion-behavior.test.ts: 2 failures (tools not executing)
-- tool-approval-race-conditions.test.ts: 1 failure (execution count = 0)
-
-**Decision:** Independent domains - abort logic separate from batch completion separate from race conditions
-
-**Dispatch:**
-```
-Agent 1 → Fix agent-tool-abort.test.ts
-Agent 2 → Fix batch-completion-behavior.test.ts
-Agent 3 → Fix tool-approval-race-conditions.test.ts
-```
-
-**Results:**
-- Agent 1: Replaced timeouts with event-based waiting
-- Agent 2: Fixed event structure bug (threadId in wrong place)
-- Agent 3: Added wait for async tool execution to complete
-
-**Integration:** All fixes independent, no conflicts, full suite green
-
-## Verification
-
-After agents return:
-1. **Review each summary** - Understand what changed
-2. **Check for conflicts** - Did agents edit same code?
-3. **Run full suite** - Verify all fixes work together
-4. **Spot check** - Agents can make systematic errors
+統合した結果に対して、全体の検査が通っている。agent の報告は主張なので、diff を読んで裏を取る。

@@ -1,41 +1,33 @@
 ---
 name: verification-before-completion
-description: Use when about to claim work is complete, fixed, or passing, before committing or creating PRs - requires running verification commands and confirming output before making any success claims; evidence before assertions always
+description: 作業が終わった・直った・通ったと報告するとき、commit や PR を作る前に使う。
 ---
 
-# Verification Before Completion
+# verification-before-completion
 
-**Core principle:** evidence before claims. If you haven't run the verification
-command in this message, you can't say it passes.
+完了・修正・pass を報告する前に、その主張を示すコマンドを実行し、出力で裏を取る。
+検証は仕上がった成果物に対して 1 回行えば足り、作業の途中で手順を 1 つ終えるたびに繰り返す必要は無い。
 
-The rule covers paraphrases and implications, not just the exact words —
-"looks good", "should be fine", and an unqualified "Done!" are all completion
-claims.
+## 完了条件
 
-## The gate
+- 報告する主張ごとに、それを示す出力 (exit code を含む) が、成果物の最新の状態で出ている。
+- 確かめられなかった主張は、確かめていないと分けて書いてある。
 
-Before stating any status: identify the command that would prove the claim, run
-it in full, read the entire output including the exit code, and only then state
-the claim together with what the output showed. If the output contradicts the
-claim, report the actual state instead.
+## 主張と、それを示すもの
 
-## What proves what
+| 主張 | 示すもの | 足りないもの |
+| ---- | ---- | ---- |
+| テストが通る | テストコマンドの出力で失敗 0 | 前の実行、「通るはず」 |
+| lint が通る | linter の出力でエラー 0 | 一部のファイルだけの実行 |
+| build が通る | build コマンドの exit 0 | lint の pass |
+| バグが直った | 元の症状を再現した手順で、症状が消えた | コードを変えたこと |
+| 回帰テストがそのバグを検知できる | 修正を外すと落ち、戻すと通る | 1 回通ったこと |
+| 委譲した作業が終わった | diff と検証コマンドの出力 | subagent の「完了」の報告 |
+| 要件を満たす | 要件の項目ごとの突き合わせ | テストの pass |
 
-| Claim | Requires | Not sufficient |
-|-------|----------|----------------|
-| Tests pass | Test command output: 0 failures | A previous run, "should pass" |
-| Linter clean | Linter output: 0 errors | A partial check, extrapolation |
-| Build succeeds | Build command: exit 0 | Linter passing, logs looking good |
-| Bug fixed | The original symptom retested, passing | Code changed, assumed fixed |
-| Regression test works | Red-green cycle verified | The test passing once |
-| Agent completed | VCS diff showing the changes | The agent reporting "success" |
-| Requirements met | Line-by-line checklist against the spec | Tests passing |
+## 取り違えやすいもの
 
-Two of these are easy to get wrong:
-
-**Regression tests** need the full cycle — write it, run it (passes), revert
-the fix, run it again (it *must* fail), restore the fix, run it once more. A
-regression test that was never seen to fail doesn't prove it guards anything.
-
-**Delegated work** needs independent confirmation. A subagent reporting success
-is a claim, not evidence; check the diff yourself.
+- 回帰テスト: 落ちるのを見ていないテストは、そのバグを検知できるかが分からない。
+  修正を一時的に外して落ちることを見る。外し方は問わない。
+- 委譲した作業: subagent の報告は主張で、証拠ではない。diff を読み、検証コマンドを自分で実行する。
+- 要件: テストは、書いた人が思いついた場合しか確かめない。要件の項目と 1 つずつ突き合わせる。

@@ -1,198 +1,122 @@
-# Writing Good Tests
+# テストの中身
 
-**Load this reference when:** writing or changing tests, adding mocks, or
-adding cleanup/helper methods for tests.
+テストを書く・直すとき、mock を足すとき、テスト用の後始末や helper を足すときに読む。
 
-## Overview
+テストは、特定の壊れ方を捕まえるためにある。そのために、テストが捕まえる壊れ方を名指せることと、
+実物を動かすことの 2 つが要る。
 
-A test exists to catch a specific break. Two principles govern everything
-here:
+## 捕まえる壊れ方を名指す
 
-```
-1. Every test names the break it catches
-2. Every test exercises the real thing
-```
+テストの本体を書く前に、どんな production の変更でこのテストが落ちるべきか、その変更はバグか意図した判断かを
+答える。誤った分岐、抜けた副作用、誤った引数、境界の値、破れた契約を捕まえるテストに値打ちがある。
+答えられないなら、観察できる振る舞いを軸に組み直す。
 
-Strict TDD produces both naturally: a test written first and watched
-failing against real code has already proven it can fail, and only earns
-a mock when the real dependency proves slow or external.
+### 期待値はテスト対象と独立に作る
 
-## Principle 1: Name the Break
-
-Before writing the test body, answer: **what production change should
-make this test fail — and is that change a bug or a decision?** A test
-earns its place by catching a wrong branch, missing side effect, wrong
-argument, boundary case, or broken contract.
-
-**Derive expectations independently.** Use literals and hand-checked
-fixtures; table-driven tests with literal `want` values are the preferred
-shape. An expectation computed by the code under test — or its helpers —
-passes no matter what that code does:
+リテラルか、手で確かめた fixture を使う。リテラルの `want` を並べた table-driven test が扱いやすい。
+テスト対象やその helper で計算した期待値は、対象が何をしても一致する。
 
 ```typescript
-// ❌ Mirror assertion: the same builder computes both sides — always true
+// 同じ builder が両辺を計算するので、常に一致する
 const expected = buildSearchQuery({ tag: 'urgent' });
 expect(buildSearchQuery({ tag: 'urgent' })).toBe(expected);
 
-// ✅ Hand-derived literal
+// 手で導いたリテラル
 expect(buildSearchQuery({ tag: 'urgent' })).toBe('tag:"urgent"');
 ```
 
-**No change detectors.** If only intentional decisions can fail a test —
-a constant's value, exact message wording, private structure — it fires
-on redesign and sleeps through bugs. Test the behavior that depends on
-the decision: not `expect(MAX_RETRIES).toBe(5)` but "a failing call is
-retried 5 times and the 6th attempt never happens."
+### 意図した判断だけで落ちるテストを避ける
 
-**Behavior, not text.** Asserting that a script, skill, or config
-contains an exact line proves only that the source is the source. Run
-scripts against controlled inputs and assert outputs, side effects, or
-exit codes. Documents that instruct agents are tested by the consuming
-agent's behavior: give an agent the same task with and without the
-document and compare what it does. Prose for humans earns no test at all.
+定数の値、メッセージの文言、private な構造のように、意図した判断を変えたときにしか落ちないテストは、
+作り直しのたびに落ち、バグを検知できない。その判断に依る振る舞いを確かめる。`expect(MAX_RETRIES).toBe(5)` ではなく、
+「失敗した呼び出しが 5 回リトライされ、6 回目は起きない」を確かめる。
 
-**Your code, not the framework.** Test the contract your code makes at
-its boundaries — the route you register, the query you emit, the payload
-you produce. Upstream mechanics are their maintainers' tests to write
-(the classic: asserting your router invokes a registered handler — that
-is the framework's test, not yours). When upstream behavior genuinely
-surprised you, write one narrow characterization test naming the
-assumption. The same boundary applies inside your code: constructors,
-getters, constants, and trivial forwarding earn tests only when they
-validate, normalize, default, derive, enforce, or cause side effects —
-otherwise assert the first consumer-visible result that depends on them.
+### 文面ではなく振る舞いを確かめる
 
-### Gate Function
+スクリプト・skill・設定に特定の行があることを assert しても、その行がファイルに書かれていることしか示さず、
+動いたときの振る舞いは確かめていない。スクリプトは決めた入力で実行し、出力・副作用・exit code を確かめる。エージェントへの指示文書は、
+その文書の有無で同じタスクを解かせ、エージェントの振る舞いを比べる。人が読む文章にはテストを書かない。
 
-```
-BEFORE writing the test body:
-  Name the production change that would make this test fail.
+### 自分のコードの契約を確かめる
 
-  Cannot name one            → redesign around an observable behavior
-  "The source text changed"  → run the artifact and assert its effects
-  Only intentional decisions → change detector; test the behavior
-                               that depends on the decision
+確かめるのは、自分のコードが境界で結ぶ契約 (登録した route、発行した query、作った payload)。
+上流のライブラリの仕組みは、その保守者が書くテストで確かめる (登録した handler を router が呼ぶことの assert が典型)。
+上流の挙動に実際に驚かされたときは、前提を名指す狭い characterization test を 1 つ書く。
+自分のコードの中でも、constructor・getter・定数・素通しの転送をテストするのは、
+検証・正規化・既定値・導出・副作用があるときだけにする。それ以外は、それに依る最初の利用者から見える結果を確かめる。
 
-  Confirm the expected value is derived without the code under test.
-  IF it reuses the code's logic or helpers:
-    Replace it with a literal or hand-checked fixture
-```
+## 実物を動かす
 
-## Principle 2: Exercise the Real Thing
+### mock を assert しない
 
-**The mock earns no assertions.** A mock assertion passes when the mock
-is present and fails when it is absent — it says nothing about the
-component. Assert the real component's behavior; if the mock is what you
-are checking, unmock it or delete the assertion.
+mock への assert は、mock があれば通り、無ければ落ちるだけで、部品について何も言わない。
+実物の部品の振る舞いを assert する。確かめているのが mock そのものなら、mock を外すか assert を消す。
 
 ```typescript
-// ✅ Real behavior
-expect(screen.getByRole('navigation')).toBeInTheDocument();
-
-// ❌ Mock existence
+// mock があることしか確かめていない
 expect(screen.getByTestId('sidebar-mock')).toBeInTheDocument();
+
+// 実物の振る舞い
+expect(screen.getByRole('navigation')).toBeInTheDocument();
 ```
 
-**your human partner's correction:** "Are we testing the behavior of a
-mock?"
+### mock は正しい層に当てる
 
-**Mock at the right level.** Learn every side effect of the real method
-before replacing it; mock the slow or external operation and keep what
-the test depends on real. When unsure, run the test against the real
-implementation first and observe what actually needs to happen.
+置き換える前に、実物のメソッドの副作用を全部知る。遅い処理や外部の処理だけを mock し、テストが依る処理は実物のまま残す。
+分からなければ、先に実物のままテストを実行し、実際に起きる必要のある処理を見る。
 
 ```typescript
-// ❌ The mock swallows the config write that duplicate detection reads
+// mock が、重複の検出が読む設定の書き込みまで飲み込む
 vi.mock('ToolCatalog', () => ({
   discoverAndCacheTools: vi.fn().mockResolvedValue(undefined)
 }));
 
-// ✅ Mock only the slow server startup; the config write stays real
+// 遅いサーバーの起動だけを mock し、設定の書き込みは実物のまま
 vi.mock('MCPServerManager');
 ```
 
-**Make doubles specific.** When arguments, call counts, or ordering are
-part of the contract, assert them — a fake that accepts anything verifies
-nothing. Give each branch (success, error, malformed) its own fixture or
-spy, so the wrong branch cannot satisfy the expectation.
+### mock や spy を具体的にする
 
-**Mirror real data completely.** Mock the complete structure as it exists
-in reality — all documented fields — not just the ones your test reads.
-Partial mocks fail silently when downstream code reads an omitted field:
-the test passes while integration breaks.
+引数・呼び出し回数・順序が契約の一部なら、それを assert する。何でも受け付ける mock や spy は何も確かめない。
+分岐 (成功、エラー、不正な形) ごとに別の fixture か spy を用意し、誤った分岐が期待を満たせないようにする。
 
-**Production classes carry production methods only.** Cleanup that only
-tests need lives in test utilities, never as a `destroy()` on the
-production class. Ask: is this method called only from tests? Does this
-class own this resource's lifecycle? Wrong answers → test utility.
+### 実データの構造をそのまま写す
 
-**Prefer real components over complex mocks.** When mock setup outgrows
-the test logic, mocks miss methods the real components have, or tests
-break when the mock changes, switch to an integration test with real
-components. **your human partner's question:** "Do we need to be using a
-mock here?"
+mock の応答は、テストが読むフィールドだけでなく、実物にある (文書化された) フィールドを全部持たせる。
+一部だけの mock は、下流のコードが省いたフィールドを読んだときに黙って壊れ、テストは通ったまま結合が壊れる。
 
-### Gate Function
+### production のクラスには production のメソッドだけを置く
 
-```
-BEFORE adding a mock or test helper:
-  List the real method's side effects; keep the ones the test
-  depends on real — mock the slow/external level below them.
+テストだけが使う後始末は、production のクラスの `destroy()` ではなく、テスト用の utility に置く。
+production のクラスに置くと、本番のコードからも呼べる、本番では使わないメソッドが残る。
+テストからしか呼ばれず、そのクラスがその資源の寿命を持たないなら、テスト用の utility に置く。
 
-  Mock responses mirror the complete real structure.
+### 複雑な mock より実物の部品を使う
 
-  A method only tests call lives in test utilities, not production.
+mock の setup がテストの本体より大きくなる・mock に実物のメソッドが欠ける・mock を変えるとテストが壊れる
+といった形になったら、実物の部品を使う結合テストに切り替える。
 
-  About to assert on the mock itself?
-    Unmock it or delete the assertion.
-```
+## テストが足りているかを確かめる
 
-## Tests Ship With the Implementation
+テストが振る舞いを守れているかを確かめたいときは mutation test を使う。現実にありそうな変異
+(誤った定数や引数、誤った分岐、抜けた状態変更や副作用、空や既定値の返り値、0・空・nil・未認可・不正な入力の検証漏れ)
+のそれぞれで、少なくとも 1 つのテストが落ちればよい。どのテストも落ちない変異は、その振る舞いが守られていないか、
+テストがトートロジーになっていることを示す。
 
-The TDD cycle — failing test, minimal implementation, refactor — is what
-"complete" means. Ship the tests the behavior needs and only those:
-trivial code and human prose earn none, and a test written to satisfy
-process costs maintenance forever.
+## 怪しい兆候
 
-## The Mutation Check
+次の兆候があるテストは、上の節に照らして書き直すか、mutation test で検知できるかを確かめる。
 
-Before finishing, mentally mutate the production code; at least one test
-should fail for each realistic mutation:
-
-- Wrong constant or argument
-- Wrong branch handler
-- Missing state change or side effect
-- Empty or default return
-- Missing validation for zero, empty, nil, unauthorized, or malformed input
-
-A mutation nothing catches marks the behavior as unprotected — or the
-test as tautological.
-
-## Quick Reference
-
-| When you... | Do |
-|-------------|-----|
-| Write any test | Name the break it catches — a bug, not a decision |
-| Build an expected value | Derive it by hand; never with the code under test |
-| Test a script or document | Run it / pressure-test its consumer; never grep its text |
-| Reach for a dependency test | Test your boundary contract, not their documented mechanics |
-| Want to assert on a mocked element | Test the real component, or unmock it |
-| Are about to mock a method | Learn its side effects; mock the slow/external level |
-| Build a mock response | Mirror the real structure completely |
-| Need cleanup only tests use | Put it in test utilities |
-| Watch mock setup balloon | Switch to an integration test with real components |
-| Finish a test file | Run the mutation check |
-
-## Warning Signs
-
-- Setup and assertion share the same object, guaranteeing equality
-- The test can fail only through a panic, crash, or missing selector
-- The test fails on every intentional change, never on accidental breakage
-- Expected values are hidden behind loops, builders, or helpers
-- The test greps source text, or asserts a removed symbol stays removed
-- The test would still matter if only the framework remained
-- The test exists for coverage, checking no side effect or outcome
-- An assertion checks a `*-mock` test ID, or fails if you remove the mock
-- A method is called only from test files
-- Mock setup is more than half the test, or you can't explain why the mock is needed
-- Mocking "just to be safe"
+- setup と assertion が同じオブジェクトを共有し、一致が保証されている
+- panic、クラッシュ、selector の欠落でしか落ちない
+- 意図した変更のたびに落ち、偶発的な破壊を検知できない
+- 期待値がループ、builder、helper の奥に隠れている
+- ソースの文面を grep している
+- 消したシンボルが消えたままかを assert している
+- 自分のコードを取り除いてフレームワークだけを残しても、同じように通る
+- カバレッジのためにあり、副作用と結果のどちらも確かめていない
+- `*-mock` の test ID を確かめている
+- mock を外すと落ちる
+- テストファイルからしか呼ばれないメソッドがある
+- mock の setup がテストの半分を超える
+- なぜ mock が要るかを説明できない
