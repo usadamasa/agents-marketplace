@@ -120,7 +120,7 @@
     {
       "name": "visuals",
       "source": "./plugins/visuals",
-      "description": "Skills for diagrams, images and PDFs: Mermaid, Typst, PDF extraction, screen capture and showing images",
+      "description": "Skills for making, reading and showing figures and documents",
       "category": "productivity"
     },
     {
