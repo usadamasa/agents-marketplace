@@ -4,6 +4,13 @@
 画面の撮影 (cleanshot-capture skill) は同梱の Go の CLI `cleanshot-capture` が行う。
 cleanshot-capture は SessionStart hook が `${CLAUDE_PLUGIN_DATA}/bin/cleanshot-capture` へビルドする (Go が要る)。
 撮影には macOS と CleanShot X が要る。
+HTML のドキュメントを書く writing-html-documents skill は、visual-explainer plugin の kit と描画を使う。
+使うなら、visual-explainer を [nicobailon/visual-explainer](https://github.com/nicobailon/visual-explainer) の marketplace から入れる。
+
+```sh
+claude plugin marketplace add nicobailon/visual-explainer
+claude plugin install visual-explainer@visual-explainer-marketplace
+```
 
 marketplace を[リポジトリの README の「使い方」](../../README.md#使い方)のとおりに登録してから、次のコマンドで install する。
 
