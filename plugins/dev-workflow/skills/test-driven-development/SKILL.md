@@ -1,37 +1,35 @@
 ---
 name: test-driven-development
-description: Use when implementing any feature or bugfix, before writing implementation code
+description: 振る舞いを足す・変える実装 (機能、バグ修正) に取りかかるとき、実装コードを書く前に使う。
 ---
 
-# Test-Driven Development (TDD)
+# test-driven-development
 
-Write the test first. Watch it fail. Write the minimal code to pass.
+振る舞いを足す・変える変更では、先にテストを書いて落ちるのを見てから、通す最小限の実装を書く。
 
-**Core principle:** if you didn't watch the test fail, you don't know it tests
-the right thing.
+## 当てはめる範囲
 
-Test-first and test-after are not the same activity. A test written after the
-code is biased by the code you already wrote: it verifies the cases you
-remembered rather than the ones you would have discovered, and it passes on its
-first run — which proves nothing about whether it can catch the bug. Watching it
-fail first is the only evidence that the test has teeth.
+- 機能の追加とバグ修正: 先にテストを書き、落ちるのを見る。
+- リファクタリング: 振る舞いを変えないので、新しく落ちるテストは要らない。既存のテストが green のまま通ることで確かめる。
+  振る舞いを守るテストが無い箇所なら、手を入れる前にそのテストを足す。
+- 設定・文書・生成コード・使い捨ての試作: テストを書くかは自分で判断する。
 
-## When to Use
+## なぜ先に書くか
 
-Always: new features, bug fixes, refactoring, behavior changes.
+後から書いたテストは、書き終えたコードに引きずられる。思いついた場合だけを確かめ、最初の実行で通るので、
+バグを検知できるかが分からない。落ちるのを見て初めて、そのテストが検知できると分かる。
 
-Ask your human partner before skipping it for throwaway prototypes, generated
-code, or configuration files.
+先に実装を書いてしまったときは、mutation test でテストが検知できることを確かめる。
 
-Wrote code before the test? Delete it and implement fresh from the test.
-Keeping it as "reference" and adapting it while writing the test is
-testing-after with extra steps.
+## 完了条件
 
-## RED — write a failing test
+- 足した振る舞いごとに、実装の後に通り、落ちるのも見たテストがある。落ちるのは、実装の前か mutation test で見る。
+- テストスイート全体が通り、出力に想定外のエラーや警告が無い。
 
-One behavior, a name that describes that behavior, real code rather than mocks.
+## 落ちるテストを書く
 
-<Good>
+1 つの振る舞いを、その振る舞いを表す名前で、mock の呼び出しの記録ではなく、テスト対象が返す結果で確かめる。
+
 ```typescript
 test('retries failed operations 3 times', async () => {
   let attempts = 0;
@@ -47,10 +45,9 @@ test('retries failed operations 3 times', async () => {
   expect(attempts).toBe(3);
 });
 ```
-Clear name, tests real behavior, one thing
-</Good>
 
-<Bad>
+次の形は、名前が振る舞いを表さず、`retryOperation` が返す結果を見ずに、mock の呼び出し回数だけを確かめている。
+
 ```typescript
 test('retry works', async () => {
   const mock = jest.fn()
@@ -61,77 +58,29 @@ test('retry works', async () => {
   expect(mock).toHaveBeenCalledTimes(3);
 });
 ```
-Vague name, asserts on the mock instead of the code
-</Bad>
 
-## Verify RED — watch it fail
+テストを実行して、落ち方を見る。typo や import の失敗によるエラーではなく、機能が無いことによる失敗で、
+期待したメッセージで落ちていればよい。最初から通るなら、既にある振る舞いを確かめているか、何も確かめていないので、
+テストを見直す。
 
-Run the test. Confirm it fails rather than errors, that the failure message is
-the one you expect, and that it fails because the feature is missing rather
-than because of a typo.
+## 通す
 
-Passes already? You are testing existing behavior — fix the test. Errors
-instead of failing? Fix the error and re-run until it fails correctly.
+テストを通す最も単純なコードを書く。テストが求めないオプションや、隣のコードの手直しは、次のテストか別の変更に回す。
+通らないときは、テストではなく実装を直す。実装に合わせてテストを直すと、テストが確かめていた要件が消える。
+テスト自体の誤りに気づいたら、実装を止めてテストを先に直す。
 
-## GREEN — minimal code
+green になったら、テストを green に保ったまま重複を除き、名前を整える。
 
-Write the simplest code that passes the test.
+## テストの中身
 
-<Good>
-```typescript
-async function retryOperation<T>(fn: () => Promise<T>): Promise<T> {
-  for (let i = 0; i < 3; i++) {
-    try {
-      return await fn();
-    } catch (e) {
-      if (i === 2) throw e;
-    }
-  }
-  throw new Error('unreachable');
-}
-```
-</Good>
+テストを書く・直すとき、mock や test 用の helper を足すときは [writing-good-tests.md](writing-good-tests.md) を読む。
+green だが何も確かめていないテストの型は dev-workflow:tautology-free-tests が持つ。
 
-Don't add options the test doesn't demand, refactor neighbouring code, or
-"improve" beyond what makes it pass.
+## 書きにくいとき
 
-## Verify GREEN — watch it pass
-
-Run the test. Confirm it passes, that other tests still pass, and that the
-output is pristine — no stray errors or warnings. If it fails, fix the code,
-not the test.
-
-## REFACTOR
-
-Only once green: remove duplication, improve names, extract helpers. Keep the
-tests green and don't add behavior. Then write the next failing test.
-
-## Good Tests
-
-| Quality | Good | Bad |
-|---------|------|-----|
-| **Minimal** | One thing. "and" in the name? Split it. | `test('validates email and domain and whitespace')` |
-| **Clear** | Name describes the behavior | `test('test1')` |
-| **Shows intent** | Demonstrates the desired API | Obscures what the code should do |
-
-When writing or changing any test, read [writing-good-tests.md](writing-good-tests.md)
-for the rules that keep tests honest:
-
-- Name the production change that would make the test fail — before writing it
-- Assert on real behavior, never on mock behavior
-- Keep test-only code in test utilities, out of production classes
-- Understand a dependency's side effects before mocking it
-
-## When Stuck
-
-| Problem | Solution |
-|---------|----------|
-| Don't know how to test | Write the wished-for API. Write the assertion first. Ask your human partner. |
-| Test too complicated | The design is too complicated. Simplify the interface. |
-| Must mock everything | The code is too coupled. Use dependency injection. |
-| Test setup huge | Extract helpers. Still complex? Simplify the design. |
-
-## Debugging
-
-Found a bug? Write a failing test that reproduces it, then follow the cycle.
-The test proves the fix and prevents the regression.
+| 状況 | 対処 |
+| ---- | ---- |
+| どうテストするか分からない | 使いたい API を先に書き、assertion から書く |
+| テストが複雑になる | interface が複雑。interface を単純にする |
+| 何もかも mock しないと書けない | 結合が強い。依存を注入できる形にする |
+| setup が大きい | helper に出す。それでも大きいなら設計を単純にする |

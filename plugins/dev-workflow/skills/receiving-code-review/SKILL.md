@@ -1,210 +1,62 @@
 ---
 name: receiving-code-review
-description: Use when receiving code review feedback, before implementing suggestions, especially if feedback seems unclear or technically questionable - requires technical rigor and verification, not performative agreement or blind implementation
+description: コードレビューの指摘を受け取り、どれをどう直すかを決めるときに使う。
 ---
 
-# Code Review Reception
+# receiving-code-review
 
-## Overview
+レビューの指摘を、このコードベースで成り立つかを確かめてから直す。
 
-Code review requires technical evaluation, not emotional performance.
+## 完了条件
 
-**Core principle:** Verify before implementing. Ask before assuming. Technical correctness over social comfort.
+- 指摘ごとに、直した・直さない理由を返した・確かめるための問いを返した、のどれかになっている。
+- 直した変更の全体に対して、テストと検証が通っている (dev-workflow:verification-before-completion)。
 
-## The Response Pattern
+## 指摘を確かめる
 
-```
-WHEN receiving code review feedback:
+ユーザー本人の指摘は、意図が分かれば直す。範囲が曖昧なときだけ聞く。外部の reviewer や bot の指摘は、
+直す前に、このコードベースで成り立つかをコードで見る。外部の reviewer は差分しか見ていないことが多く、
+次の場面で外れやすい。
 
-1. READ: Complete feedback without reacting
-2. UNDERSTAND: Restate requirement in own words (or ask)
-3. VERIFY: Check against codebase reality
-4. EVALUATE: Technically sound for THIS codebase?
-5. RESPOND: Technical acknowledgment or reasoned pushback
-6. IMPLEMENT: One item at a time, test each
-```
+- 既存の挙動や互換性のために今の実装になっている。対応するバージョンと呼び出し元の制約を見る。
+- 「ちゃんと実装する」提案の対象が、実は使われていない。呼び出し元を grep で探し、無ければ削除を提案する。
+- スタックや環境の前提が違う。依存のバージョンと実行環境を見る。
 
-## Responding to Feedback
+確かめられないときは、何があれば確かめられるかを書いて、進め方を聞く。
 
-Performative agreement ("You're absolutely right!", "Great point!") and promising
-implementation before verifying ("Let me implement that now") tell the reviewer
-nothing. Instead:
-- Restate the technical requirement
-- Ask clarifying questions
-- Push back with technical reasoning if wrong
-- Just start working (actions > words)
+## 分からない項目があるとき
 
-## Handling Unclear Feedback
+複数の指摘のうち一部が分からないなら、分かる項目だけを先に直さず、分からない項目を先に聞く。
+項目どうしが関係していると、一部の理解で直した変更が、後から聞いた答えで作り直しになる。
 
-```
-IF any item is unclear:
-  STOP - do not implement anything yet
-  ASK for clarification on unclear items
+## 指摘が誤っているとき
 
-WHY: Items may be related. Partial understanding = wrong implementation.
-```
+技術的な根拠 (コード、テスト、実行結果) を添えて返す。設計の判断に関わるとき、ユーザーが前に決めたことと
+食い違うときは、判断をユーザーに返す。押し返した後で自分の誤りが分かったら、確かめた内容と直すことを短く書いて直す。
 
-**Example:**
-```
-your human partner: "Fix 1-6"
-You understand 1,2,3,6. Unclear on 4,5.
+## 直す順
 
-❌ WRONG: Implement 1,2,3,6 now, ask about 4,5 later
-✅ RIGHT: "I understand items 1,2,3,6. Need clarification on 4 and 5 before proceeding."
+誤動作とセキュリティの指摘を先に直す。マージを止める理由が早く消え、残りの指摘をその修正の上で確かめられる。
+構造を変える指摘は、同じ箇所の小さな修正より先に直す。後から構造を変えると、先に入れた小さな修正を作り直すことになる。
+テストは、直し終えた全体に対して実行すれば足りる。どの修正が何を壊したかを切り分けたいときは、項目を直すごとに実行する。
+
+## 返答を書く
+
+返答には、何を確かめ、何を変えたかを書く。同意や感謝の言葉は、変えた内容の代わりにならない。
+
+```text
+reviewer: レガシーの分岐を消してください。
+返答: 確かめました。build target が 10.15 以上で、この API は 13 以上が要るため、分岐は互換のために要ります。
+      bundle ID の誤りは直しました。13 未満の対応を外すかはご判断ください。
 ```
 
-## Source-Specific Handling
+## GitHub の inline comment に返信する
 
-### From your human partner
-- **Trusted** - implement after understanding
-- **Still ask** if scope unclear
-- **No performative agreement**
-- **Skip to action** or technical acknowledgment
+inline のレビューコメントには、PR 全体へのコメントではなく、そのスレッドに返信する
+(`gh api repos/{owner}/{repo}/pulls/{pr}/comments/{id}/replies`)。`{owner}` と `{repo}` は `gh` が今のリポジトリから
+埋め、`{pr}` と `{id}` は自分で埋める。
 
-### From External Reviewers
-```
-BEFORE implementing:
-  1. Check: Technically correct for THIS codebase?
-  2. Check: Breaks existing functionality?
-  3. Check: Reason for current implementation?
-  4. Check: Works on all platforms/versions?
-  5. Check: Does reviewer understand full context?
-
-IF suggestion seems wrong:
-  Push back with technical reasoning
-
-IF can't easily verify:
-  Say so: "I can't verify this without [X]. Should I [investigate/ask/proceed]?"
-
-IF conflicts with your human partner's prior decisions:
-  Stop and discuss with your human partner first
-```
-
-**your human partner's rule:** "External feedback - be skeptical, but check carefully"
-
-## YAGNI Check for "Professional" Features
-
-```
-IF reviewer suggests "implementing properly":
-  grep codebase for actual usage
-
-  IF unused: "This endpoint isn't called. Remove it (YAGNI)?"
-  IF used: Then implement properly
-```
-
-**your human partner's rule:** "You and reviewer both report to me. If we don't need this feature, don't add it."
-
-## Implementation Order
-
-```
-FOR multi-item feedback:
-  1. Clarify anything unclear FIRST
-  2. Then implement in this order:
-     - Blocking issues (breaks, security)
-     - Simple fixes (typos, imports)
-     - Complex fixes (refactoring, logic)
-  3. Test each fix individually
-  4. Verify no regressions
-```
-
-## When To Push Back
-
-Push back when:
-- Suggestion breaks existing functionality
-- Reviewer lacks full context
-- Violates YAGNI (unused feature)
-- Technically incorrect for this stack
-- Legacy/compatibility reasons exist
-- Conflicts with your human partner's architectural decisions
-
-**How to push back:**
-- Use technical reasoning, not defensiveness
-- Ask specific questions
-- Reference working tests/code
-- Involve your human partner if architectural
-
-**If you're uncomfortable pushing back out loud:** Name that tension, then tell your partner about the issue you've seen. They'll appreciate your honesty.
-
-## Acknowledging Correct Feedback
-
-When feedback IS correct:
-```
-✅ "Fixed. [Brief description of what changed]"
-✅ "Good catch - [specific issue]. Fixed in [location]."
-✅ [Just fix it and show in the code]
-
-❌ "You're absolutely right!"
-❌ "Great point!"
-❌ "Thanks for catching that!"
-❌ "Thanks for [anything]"
-❌ ANY gratitude expression
-```
-
-**Why no thanks:** Actions speak. Just fix it. The code itself shows you heard the feedback.
-
-## Gracefully Correcting Your Pushback
-
-If you pushed back and were wrong:
-```
-✅ "You were right - I checked [X] and it does [Y]. Implementing now."
-✅ "Verified this and you're correct. My initial understanding was wrong because [reason]. Fixing."
-
-❌ Long apology
-❌ Defending why you pushed back
-❌ Over-explaining
-```
-
-State the correction factually and move on.
-
-## Common Mistakes
-
-| Mistake | Fix |
-|---------|-----|
-| Performative agreement | State requirement or just act |
-| Blind implementation | Verify against codebase first |
-| Batch without testing | One at a time, test each |
-| Assuming reviewer is right | Check if breaks things |
-| Avoiding pushback | Technical correctness > comfort |
-| Partial implementation | Clarify all items first |
-| Can't verify, proceed anyway | State limitation, ask for direction |
-
-## Real Examples
-
-**Performative Agreement (Bad):**
-```
-Reviewer: "Remove legacy code"
-❌ "You're absolutely right! Let me remove that..."
-```
-
-**Technical Verification (Good):**
-```
-Reviewer: "Remove legacy code"
-✅ "Checking... build target is 10.15+, this API needs 13+. Need legacy for backward compat. Current impl has wrong bundle ID - fix it or drop pre-13 support?"
-```
-
-**YAGNI (Good):**
-```
-Reviewer: "Implement proper metrics tracking with database, date filters, CSV export"
-✅ "Grepped codebase - nothing calls this endpoint. Remove it (YAGNI)? Or is there usage I'm missing?"
-```
-
-**Unclear Item (Good):**
-```
-your human partner: "Fix items 1-6"
-You understand 1,2,3,6. Unclear on 4,5.
-✅ "Understand 1,2,3,6. Need clarification on 4 and 5 before implementing."
-```
-
-## GitHub Thread Replies
-
-When replying to inline review comments on GitHub, reply in the comment thread (`gh api repos/{owner}/{repo}/pulls/{pr}/comments/{id}/replies`), not as a top-level PR comment.
-`gh` fills `{owner}` and `{repo}` from the current repository; replace `{pr}` and `{id}` yourself.
-
-Write the reply body to a file and pass it with `-F body=@<path>`.
-An inline `-f body="..."` puts the reply through the shell, which expands
-backticks and `$(...)` in it and makes multi-line bodies awkward to quote.
-Reading the body from a file passes the text as written and keeps the
-command on one line whatever the reply says.
+本文はファイルに書いて `-F body=@<path>` で渡す。返信を送ったら、本文のファイルを消す。
 
 ```sh
 reply_file=$(mktemp "${TMPDIR:-/tmp}/reply.XXXXXX")
@@ -213,8 +65,11 @@ gh api --method POST repos/{owner}/{repo}/pulls/{pr}/comments/{id}/replies -F bo
 rm -f "$reply_file"
 ```
 
-Pass `mktemp` a template under `${TMPDIR:-/tmp}`. Sandboxed shells point `$TMPDIR` at a directory they can
-write to, while a bare `mktemp` or `mktemp -t` may pick another system directory and fail with
-`Operation not permitted`.
+`mktemp` には `${TMPDIR:-/tmp}` 配下のテンプレートを渡す。sandbox のシェルは `$TMPDIR` を書き込める場所へ向けるが、
+素の `mktemp` や `mktemp -t` は別のシステムのディレクトリを選んで `Operation not permitted` で落ちることがある。
 
-List the review comments with `gh api --paginate repos/{owner}/{repo}/pulls/{pr}/comments --method GET --jq '.[] | {id, path, line, body}'` to get the comment ids. This lists every review comment, resolved or not.
+コメントの id は次のコマンドで一覧する。解決済みかどうかによらず、全部のレビューコメントが出る。
+
+```sh
+gh api --paginate repos/{owner}/{repo}/pulls/{pr}/comments --method GET --jq '.[] | {id, path, line, body}'
+```

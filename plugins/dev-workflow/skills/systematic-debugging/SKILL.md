@@ -1,115 +1,68 @@
 ---
 name: systematic-debugging
-description: Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes
+description: バグ・テストの失敗・想定外の挙動の原因がまだ分からないとき、修正を提案する前に使う。
 ---
 
-# Systematic Debugging
+# systematic-debugging
 
-**Core principle:** find the root cause before attempting a fix. A fix that
-addresses the symptom leaves the cause in place to resurface elsewhere.
+症状を消す前に原因を突き止める。症状だけを直すと、原因が残って別の場所で再発する。
 
-Complete each phase before moving to the next. The phases matter most under the
-conditions that make skipping them tempting — time pressure, an obvious-looking
-one-line fix, or a previous fix that didn't hold. Systematic investigation is
-faster than guess-and-check thrashing, not slower.
+## 完了条件
 
-## Phase 1: Root cause investigation
+- 原因を、それを示す観測 (ログ、再現手順、動くコードとの差分) と一緒に説明できる。
+- 原因を直し、元の症状を再現した手順で症状が消えたことを確かめている。
+- 原因が環境や外部にあってコードで直せないときは、下の「原因が環境や外部にあるとき」の扱い
+  (除外した原因の記録、リトライやタイムアウト、ログ) を入れている。
 
-1. **Read the error carefully.** Full stack trace, line numbers, file paths,
-   error codes. The exact solution is often already in the message.
-2. **Reproduce consistently.** What are the exact steps? Does it happen every
-   time? If it isn't reproducible, gather more data rather than guessing.
-3. **Check recent changes.** Git diff, recent commits, new dependencies, config
-   changes, environment differences.
-4. **Gather evidence across component boundaries.** When the system has
-   multiple components (CI → build → signing, API → service → database), add
-   diagnostic instrumentation at each boundary before proposing anything: log
-   what enters, log what exits, verify config propagation. Run once to find
-   *where* it breaks, then investigate that component.
+回帰テストを書くときは dev-workflow:test-driven-development に従う。
 
-   ```bash
-   # Layer 1: Workflow
-   echo "=== Secrets available in workflow: ==="
-   echo "IDENTITY: ${IDENTITY:+SET}${IDENTITY:-UNSET}"
+## 原因に近づく手段
 
-   # Layer 2: Build script
-   echo "=== Env vars in build script: ==="
-   env | grep IDENTITY || echo "IDENTITY not in environment"
+場面に合うものから使う。どの手段でも、変えるのは毎回 1 つだけにする。複数を同時に変えると、どの変更で結果が変わったか分からない。
 
-   # Layer 3: Signing script
-   echo "=== Keychain state: ==="
-   security list-keychains
-   security find-identity -v
+- エラーを全部読む。stack trace、行番号、ファイルのパス、エラーコードに答えが出ていることが多い。
+- 再現させる。毎回起きるか、何が条件か。再現しないなら、推測を重ねる前に観測を足す。
+- 最近の変更を見る。git diff、最近の commit、依存や設定の変更、環境の差。
+- 層の境界に計装を入れる。複数の層を通る処理 (CI → build → 署名、API → service → DB) は、境界ごとに入る値と
+  出る値を記録してから処理を 1 回実行すると、どの層で壊れるかが分かる。
 
-   # Layer 4: Actual signing
-   codesign --sign "$IDENTITY" --verbose=4 "$APP"
-   ```
+  ```bash
+  # Layer 1: workflow
+  echo "IDENTITY: ${IDENTITY:+SET}${IDENTITY:-UNSET}"
+  # Layer 2: build script
+  env | grep IDENTITY || echo "IDENTITY not in environment"
+  # Layer 3: signing script
+  security list-keychains
+  security find-identity -v
+  # Layer 4: actual signing
+  codesign --sign "$IDENTITY" --verbose=4 "$APP"
+  ```
 
-   This tells you which layer fails (secrets → workflow ✓, workflow → build ✗).
+- 値を逆向きに辿る。悪い値がどこで生まれたかを呼び出し元へ遡り、生まれた所で直す
+  ([root-cause-tracing.md](root-cause-tracing.md))。
+- 動いているコードと比べる。同じコードベースで動く経路との違いを全部挙げる。原因は「関係ないはず」の差に
+  あることが多い。参照実装に合わせるなら、拾い読みせずに全部読む。
 
-5. **Trace the data flow backward.** Where does the bad value originate? What
-   called this with it? Keep tracing up to the source and fix there. See
-   `root-cause-tracing.md` in this directory for the full technique.
+## 直しても直らないとき
 
-## Phase 2: Pattern analysis
+次の形が続くなら、個々の仮説ではなく設計を疑う。
 
-Find similar working code in the same codebase and list every difference
-between it and the broken path, however small — "that can't matter" is where
-root causes hide. If you are implementing against a reference implementation,
-read it completely rather than skimming; partial understanding of a pattern
-reliably produces bugs. Check what the code depends on: other components,
-settings, environment, and the assumptions it makes about each.
+- 直すたびに、別の場所で問題が出る。
+- 直すのに大きな書き換えが要る。
 
-## Phase 3: Hypothesis and testing
+この形に気づいたら修正を重ねるのを止め、今の設計を続けるかをユーザーと話す。
 
-State one hypothesis explicitly: "I think X is the root cause because Y." Test
-it with the smallest possible change, one variable at a time. If it doesn't
-hold, form a new hypothesis rather than stacking another fix on top.
+## 原因が環境や外部にあるとき
 
-When you don't understand something, say so and investigate it. Don't paper
-over the gap.
+タイミング、外部サービス、環境に原因があって、コードでは直せないこともある。そのときは、何を調べて除外したかを
+残し、扱い (リトライ、タイムアウト、分かりやすいエラー) とログを足す。「原因は無い」という結論の多くは
+調べ不足から出るので、上の「原因に近づく手段」で調べてから出す。
 
-## Phase 4: Implementation
+## 付属の技法
 
-1. **Write a failing test first** — the simplest reproduction, automated if a
-   framework exists, a one-off script otherwise. Use `dev-workflow:test-driven-development`.
-2. **Implement one fix** addressing the root cause. No bundled refactoring, no
-   "while I'm here" improvements.
-3. **Verify** the test passes, no other tests broke, and the original issue is
-   actually resolved. Use `dev-workflow:verification-before-completion` before claiming success.
-
-### When the fix doesn't work
-
-Count your attempts. Under three, return to Phase 1 and re-analyze with what
-you just learned.
-
-At three or more failed fixes, stop fixing and question the architecture. The
-signal is that each fix reveals a new problem somewhere else, each fix demands
-"massive refactoring" to implement, or each fix creates fresh symptoms. That
-pattern is not a failed hypothesis — it means the design is wrong. Ask whether
-the pattern is fundamentally sound or is being kept through inertia, and
-discuss with your human partner before attempting another fix.
-
-## Signals you are off track
-
-These redirections from your human partner mean the approach isn't working —
-return to Phase 1:
-
-- "Is that not happening?" — you assumed something without verifying it
-- "Will it show us…?" — you should have added evidence gathering
-- "Stop guessing" — you're proposing fixes without understanding
-- "Ultra-think this" — question the fundamentals, not just the symptoms
-
-## When there is genuinely no root cause
-
-Some issues really are environmental, timing-dependent, or external. Once the
-investigation is complete: document what you ruled out, implement appropriate
-handling (retry, timeout, clear error message), and add logging for next time.
-Most "no root cause" conclusions are incomplete investigations, so reach this
-one only after Phases 1-3, not instead of them.
-
-## Supporting techniques
-
-- **`root-cause-tracing.md`** — trace bugs backward through the call stack to the original trigger
-- **`defense-in-depth.md`** — add validation at multiple layers once the root cause is known
-- **`condition-based-waiting.md`** — replace arbitrary timeouts with condition polling
+- [root-cause-tracing.md](root-cause-tracing.md): call stack を遡って最初のきっかけを探す。
+- [find-polluter.sh](find-polluter.sh): テストがファイルなどの汚染を残すとき、テストファイルを 1 件ずつ `npm test` で
+  実行して、汚染を残すテストを特定する。
+  引数は汚染の印になるパスとテストの glob (`"${CLAUDE_SKILL_DIR}/find-polluter.sh" '.git' 'src/**/*.test.ts'`)。
+- [defense-in-depth.md](defense-in-depth.md): 原因が分かった後に、層ごとに検証を足す。
+- [condition-based-waiting.md](condition-based-waiting.md): 推測で決めた固定のタイムアウトを、条件の待ち合わせに置き換える。
