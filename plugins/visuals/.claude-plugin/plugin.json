@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "visuals",
-  "version": "2026.1209.0",
+  "version": "2026.1212.0",
   "description": "Skills for making, reading and showing figures and documents",
   "author": {
     "name": "usadamasa"
