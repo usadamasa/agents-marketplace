@@ -119,11 +119,12 @@ description: <引くきっかけ>ときに使う。
 
 本文の並びと各節の文言は [writing-the-text.md](writing-the-text.md) に従う。
 
-**本文中の `` !`command` `` による動的コンテキスト注入:** frontmatter の `context` フィールド
-(`context: fork`、skill を subagent として fork する指定) とは別の機構。本文中の `` !`command` ``
-は、内容が送られる前にコマンドを実行し、出力をその場に展開する。見出し名 (`## Context` など) は
-慣習にすぎず予約されていない。実行は通常の Bash 権限ルールをそのまま通るため、複合コマンド
-(`&&` `||` `;` `|` 改行) は subcommand ごとに allow/deny/ask へ照合される。skill の読み込み中は
+**本文中の ``!`command` `` による動的コンテキスト注入:** frontmatter の `context` フィールド
+(`context: fork`、skill を subagent として fork する指定) とは別の機構。行頭か空白の直後に書いた
+``!`command` `` は、内容が送られる前にコマンドを実行し、出力をその場に展開する。コードスパンの中でも
+展開されるため、構文を例として見せるときは、この段落のように `!` の直前を空白以外の文字にする。
+見出し名 (`## Context` など) は慣習にすぎず予約されていない。実行は通常の Bash 権限ルールをそのまま通るため、
+複合コマンド (`&&` `||` `;` `|` 改行) は subcommand ごとに allow/deny/ask へ照合される。skill の読み込み中は
 プロンプトを出せないため、auto mode 以外では allow に一致しない subcommand がそのまま invocation
 の中断になる。通るかどうかは構文の種類ではなく読み手の allow ルール次第なので、動的注入には
 自分の allow ルールで確実に通る単一コマンドだけを置き、複合判定は本文のワークフロー側
@@ -367,7 +368,7 @@ node "${CLAUDE_SKILL_DIR}/render-graphs.js" <skill のディレクトリ> --comb
 「失敗の型に合わせて書き方を選ぶ」節の書き方を使う。
 
 **心理の補足:** [persuasion-principles.md](persuasion-principles.md) (Cialdini, 2021; Meincke et al., 2025)
-は、圧力シナリオが効く理由を説明する。テストシナリオを組むのに使う。そこにある仕掛け (「必ず〜しなければ
+は、圧力シナリオを組むための資料で、圧力が効く理由とシナリオの文例を持つ。説得の仕掛け (「必ず〜しなければ
 ならない」、使用の宣言の義務付け、「例外なし」) は skill の本文に入れない。今のモデルは平易な文で 1 度書いた
 規則に従い、叫んだ規則は効きすぎる。
 
