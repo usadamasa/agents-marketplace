@@ -30,8 +30,7 @@ exit 0 なら base は取り込み済みで、手順 3 へ進む。exit 1 なら
 | upstream が無い (未 push) | `git rebase origin/<base-branch>` |
 | upstream がある (push 済み) | `git merge origin/<base-branch>` |
 
-push 済みの branch を rebase すると force push が要る。force push はユーザーがはっきり求めたときだけなので、
-push 済みなら merge で取り込む。競合したら解消し、解消の仕方に迷う箇所はユーザーに聞く。
+競合したら解消し、解消の仕方に迷う箇所はユーザーに聞く。
 
 ## 3. テストを確かめる
 
@@ -45,26 +44,9 @@ PR を作る前に、残課題を挙げる。残課題は、直していない�
 挙げた件は 1 件ずつ扱いを決め、扱いの決まっていない件を残さない。扱いの決めごとが利用者の指示にあれば従う。
 ここでツリーを変えたら、手順 3 のテストと lint を実行し直す。
 
-## 5. commit をまとめて PR を作る
+## 5. PR を作る
 
-upstream が無い (未 push) なら、push の前に commit を 1 つにまとめる。手順 2 を通した後なので、
-`origin/<base-branch>` は HEAD の祖先になっている。
-
-```bash
-git reset --soft origin/<base-branch>
-git commit
-git push -u origin <feature-branch>
-```
-
-commit message は変更の全体を表すものにする。まとめないのは、変更が大きく commit ごとに読む必要がある PR だけで、
-それ以外はまとめる。upstream が既にある (push 済み) なら、まとめると force push が要るので、そのまま push し、
-まとめるのは手順 6 に回す。
-
-続けて、`<base-branch>` に向けた PR を `gh pr create` で作る。本文は「変更」と「検証」で組む。
-リポジトリに PR のテンプレートや決めごとがあれば従う。ユーザーへの報告は PR の URL、変更、検証結果で組む。
-
-push が拒否されたら、原因 (リモートが進んでいる、保護ブランチ、権限) を調べる。force push はユーザーが
-はっきり求めたときだけ。
+dev-workflow:open-pr skill に従う (必須)。ユーザーへの報告は PR の URL、変更、検証結果で組む。
 
 ### CI を待つ
 
@@ -94,7 +76,7 @@ gh run list --commit <sha> --json databaseId,workflowName,status,conclusion,crea
 `run_in_background` で待つときは、返った task ID を控え、裏の待ちは 1 本だけにする。自分で終わった待ちは
 止めなくてよい。動いている待ちは、次のときに `TaskStop <task-id>` で止めてから進む。
 
-- 同じブランチへ push し直す前 (手順 6 の 1 の `git push --force-with-lease` を含む)。前の commit の run を待っても、次の commit の結果は分からない
+- 同じブランチへ push し直す前。前の commit の run を待っても、次の commit の結果は分からない
 - PR がマージされた後、または閉じた後
 
 ## 6. PR をマージする
@@ -115,11 +97,10 @@ gh run list --commit <sha> --json databaseId,workflowName,status,conclusion,crea
 
    | 状態 | すること |
    | ---- | ---- |
-   | 変更が大きく、commit ごとに読ませるためにまとめていない PR | 書き換えない。未 push の commit があれば push する |
    | exit 0、count が 1、rev-parse の 2 行が同じ | 書き換えない。CI で通った commit がそのままマージされる |
-   | それ以外 (base が進んだ、PR の後に commit が増えた、PR の前に push 済みでまとめていない) | 手順 2 (push 済みなので merge)、手順 3 を通し、手順 5 と同じ `git reset --soft origin/<base-branch>` と `git commit` でまとめ、`git push --force-with-lease` する |
+   | それ以外 (base が進んだ、PR の後に commit が増えた) | 手順 2、手順 3 を通し、dev-workflow:open-pr skill に従う |
 
-   この force push はマージの指示に含まれるので、改めて確かめない。push したら `git rev-parse HEAD` の sha を控える。CI の待ち方は手順 6 の 3 で決め、待つときは手順 5 の「CI を待つ」を使う。
+   push したら `git rev-parse HEAD` の sha を控える。CI の待ち方は手順 6 の 3 で決め、待つときは手順 5 の「CI を待つ」を使う。
 2. `gh pr list --base <branch> --state open` で、このブランチを base にしている PR を探す。あれば
    `gh pr edit <num> --base <マージ先>` で付け替える。stacked PR を畳むなら `gh stack merge --merge` を使う。
 3. Draft なら `gh pr ready <num>` で外す。Draft 解除はマージの指示に含まれる。Draft のままでは auto-merge を
