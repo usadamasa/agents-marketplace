@@ -129,6 +129,16 @@ func (c *Cmdline) HeadView() *View {
 	return nil
 }
 
+// ParseFailed は argv に現れた tool のどれかの解析に失敗したかを返す。
+func (c *Cmdline) ParseFailed(tool string) bool {
+	for i, a := range c.Args {
+		if a == tool && !c.viewAt(i).OK {
+			return true
+		}
+	}
+	return false
+}
+
 // Changed は name のフラグが指定されたかを返す。
 func (v *View) Changed(names ...string) bool {
 	return slices.ContainsFunc(names, v.FS.Changed)

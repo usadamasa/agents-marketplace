@@ -105,6 +105,16 @@ func CallArgs(call *syntax.CallExpr) []string {
 // shells は `-c` で文字列をコマンドとして実行するシェル。
 var shells = map[string]bool{"bash": true, "sh": true, "zsh": true, "dash": true, "ksh": true}
 
+// execWrappers は引数に並べたコマンドを実行するコマンド。後ろのどこかに実行対象の CLI が来る。
+// xargs と find -exec は実行時に引数を足すので、見えている argv は実行される argv の一部になる。
+var execWrappers = map[string]bool{
+	"caffeinate": true, "command": true, "env": true, "exec": true, "find": true,
+	"nice": true, "nohup": true, "stdbuf": true, "timeout": true, "xargs": true,
+}
+
+// IsExecWrapper は name が引数に並べたコマンドを実行するコマンドかを返す。
+func IsExecWrapper(name string) bool { return execWrappers[name] }
+
 // MaxNest は `bash -c` / `eval` の再解析を辿る深さの上限。
 const MaxNest = 4
 
@@ -126,14 +136,111 @@ func collectArgs(node syntax.Node, depth int, out *[][]string) {
 		if depth >= MaxNest {
 			return
 		}
-		script, ok := NestedScript(args)
-		if !ok {
-			return
-		}
-		if f, err := Parse(script); err == nil {
-			collectArgs(f, depth+1, out)
+		for _, script := range nestedScripts(args) {
+			if f, err := Parse(script); err == nil {
+				collectArgs(f, depth+1, out)
+			}
 		}
 	})
+}
+
+// nestedScripts は argv が実行する文字列を全て返す。
+// 先頭がラッパーなら、後ろに現れたシェルと eval のそれぞれを先頭とみなす (`xargs sh -c '...'`)。
+// 最初の 1 つに限ると、`find . -name sh -exec bash -c '...' \;` で -name の値を先頭と読み、
+// 本当の文字列を見逃す。
+func nestedScripts(args []string) []string {
+	if len(args) == 0 || !execWrappers[args[0]] {
+		if s, ok := NestedScript(args); ok {
+			return []string{s}
+		}
+		return nil
+	}
+	var out []string
+	for i, a := range args {
+		if a == "env" {
+			if s, ok := EnvSplitString(args[i:]); ok {
+				out = append(out, s)
+			}
+		}
+		if a != "eval" && !shells[a] {
+			continue
+		}
+		if s, ok := NestedScript(args[i:]); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// envShortValueFlags は env の短いフラグのうち値を取るもの (S を除く)。
+const envShortValueFlags = "CPu"
+
+// EnvSplitString は `env -S STR ARGS...` が実行するコマンド行を返す。args[0] は env。
+// env は STR を語に分けてコマンドとして実行するので、STR の 1 トークンに危険な操作が隠れうる。
+// フラグは GNU env と同じ規則で読む (短いフラグの束、値を取るフラグ、長いフラグの短縮)。
+func EnvSplitString(args []string) (string, bool) {
+	for k := 1; k < len(args); k++ {
+		a := args[k]
+		switch {
+		case a == "--":
+			return "", false
+		case strings.HasPrefix(a, "--"):
+			name, value, hasValue := strings.Cut(a, "=")
+			switch {
+			case len(name) > 2 && strings.HasPrefix("--split-string", name):
+				if hasValue {
+					return joinSplit(value, args[k+1:]), true
+				}
+				if k+1 < len(args) {
+					return joinSplit(args[k+1], args[k+2:]), true
+				}
+				return "", false
+			case !hasValue && len(name) > 2 && (strings.HasPrefix("--unset", name) || strings.HasPrefix("--chdir", name)):
+				k++
+			}
+		case strings.HasPrefix(a, "-") && len(a) > 1:
+			for j := 1; j < len(a); j++ {
+				c := a[j]
+				if c != 'S' && !strings.ContainsRune(envShortValueFlags, rune(c)) {
+					continue
+				}
+				rest := a[j+1:]
+				if c == 'S' {
+					if rest != "" {
+						return joinSplit(rest, args[k+1:]), true
+					}
+					if k+1 < len(args) {
+						return joinSplit(args[k+1], args[k+2:]), true
+					}
+					return "", false
+				}
+				if rest == "" {
+					k++
+				}
+				break
+			}
+		case strings.Contains(a, "="):
+		default:
+			return "", false
+		}
+	}
+	return "", false
+}
+
+// joinSplit は -S の文字列と、その後ろの引数を 1 行のコマンドにする。
+func joinSplit(s string, rest []string) string {
+	return strings.Join(append([]string{s}, rest...), " ")
+}
+
+// EnvSplitDiffers は、env -S の文字列を bash と違う規則で語に分けうるかを返す。
+// env -S はバックスラッシュのエスケープ、${VAR} の展開、# のコメントを独自に扱い、
+// 再解析した結果と実際に実行される語が食い違いうる。
+func EnvSplitDiffers(s string) bool {
+	if strings.ContainsAny(s, `\#`) || strings.Contains(s, "${") {
+		return true
+	}
+	_, err := Parse(s)
+	return err != nil
 }
 
 // NestedScript は argv が文字列をコマンドとして実行する形なら、その文字列を返す。

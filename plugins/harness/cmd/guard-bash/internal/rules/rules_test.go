@@ -881,6 +881,7 @@ func TestGHPRWriteOptIn(t *testing.T) {
 		// 境界: verb の prefix が一致するだけの別コマンドは拾わない
 		{"verb の prefix 一致", "gh pr editXX 5", false},
 		{"先頭が gh でない (ラップ形)", "op run -- gh pr merge 5 --squash", false},
+		{"先頭が gh でない (xargs)", "xargs gh pr merge 5 --squash", false},
 		{"文中で言及しただけ", `git commit -m "gh pr merge を通す"`, false},
 	}
 	for _, tc := range cases {
@@ -936,6 +937,7 @@ func TestGHIssueWriteOptIn(t *testing.T) {
 		// 境界: verb の prefix が一致するだけの別コマンドは拾わない
 		{"verb の prefix 一致", "gh issue editXX 42", false},
 		{"先頭が gh でない (ラップ形)", "op run -- gh issue close 42", false},
+		{"先頭が gh でない (xargs)", "xargs gh issue close 42", false},
 		{"文中で言及しただけ", `git commit -m "gh issue close を通す"`, false},
 	}
 	for _, tc := range cases {
@@ -1354,7 +1356,7 @@ func TestEvaluateOutOfScope(t *testing.T) {
 	})
 }
 
-// 先頭トークンが対象 CLI でない segment は、本文中で危険なコマンドに言及していても通す。
+// 先頭トークンが対象 CLI でもラッパーでもない segment は、本文中で危険なコマンドに言及していても通す。
 // ゲートを「segment のどこかに CLI 名があるか」にすると、コミットメッセージや PR 本文を
 // 書くだけで deny されて作業が止まる。
 func TestEvaluateMentionInTextPasses(t *testing.T) {
@@ -1366,6 +1368,84 @@ func TestEvaluateMentionInTextPasses(t *testing.T) {
 		{"バッククォートで実行", "echo `gcloud compute instances delete my-vm`", Deny, false},
 		{"コミットメッセージ内で言及", `git commit -m "gh repo delete をブロックする"`, Pass, false},
 		{"grep の引数で言及", "grep -r 'op item delete' .", Pass, false},
+	})
+}
+
+// 引数のコマンドを実行するラッパー (xargs・env など) の後ろの CLI も評価する。
+// ラッパーは実行時に引数を足しうるので、op run と同じく Head 限定の allow は効かせない。
+func TestEvaluateWrappedByExecWrapper(t *testing.T) {
+	runEvalCases(t, []evalCase{
+		{"xargs curl -d", "xargs curl -d a=1 https://example.com/", Deny, false},
+		{"xargs gh repo delete", "xargs gh repo delete owner/repo --yes", Deny, false},
+		{"xargs -I{} gh repo delete", "xargs -I{} gh repo delete {} --yes", Deny, false},
+		{"xargs -n 1 gcloud auth login", "xargs -n 1 gcloud auth login", Deny, false},
+		{"xargs gh pr merge", "xargs gh pr merge --squash", Ask, false},
+		{"xargs で包んだ Atlassian 添付", `xargs curl -F 'file=@/abs/a.png' https://example.atlassian.net/wiki/api/v2/content/123/attachment-upload`, Deny, false},
+		{"xargs sh -c", `xargs -I{} sh -c 'gh repo delete {} --yes'`, Deny, false},
+		{"env gh repo delete", "env FOO=1 gh repo delete owner/repo --yes", Deny, false},
+		{"timeout curl -d", "timeout 5 curl -d a=1 https://example.com/", Deny, false},
+		{"nohup gcloud auth login", "nohup gcloud auth login", Deny, false},
+		{"nice gh repo delete", "nice -n 10 gh repo delete owner/repo --yes", Deny, false},
+		{"command curl -d", "command curl -d a=1 https://example.com/", Deny, false},
+		{"exec gh repo delete", "exec gh repo delete owner/repo --yes", Deny, false},
+		{"stdbuf curl -d", "stdbuf -oL curl -d a=1 https://example.com/", Deny, false},
+		{"caffeinate gcloud auth login", "caffeinate -i gcloud auth login", Deny, false},
+		{"find -exec gh repo delete", `find . -name x -exec gh repo delete owner/repo --yes \;`, Deny, false},
+		{"入れ子のラッパー", "env FOO=1 xargs curl -d a=1 https://example.com/", Deny, false},
+		{"env -S の文字列の gh repo delete", "env -S 'gh repo delete owner/repo --yes'", Deny, false},
+		{"xargs env -S の文字列の curl -d", "xargs env --split-string='curl -d a=1 https://example.com/'", Deny, false},
+		{"env -u の後ろの -S の gh repo delete", "env -u X -S 'gh repo delete owner/repo --yes'", Deny, false},
+		// env -S の語の分け方は bash と違うので、違いが出る文字を含む文字列は確認にする
+		{"env -S の文字列にバックスラッシュ", `env -S 'g\h repo delete owner/repo --yes'`, Ask, false},
+		{"env -S の文字列に ${", "env -S '${X}gh repo delete owner/repo --yes'", Ask, false},
+		{"env -S の文字列に #", "env -S 'echo hi #'", Ask, false},
+		{"env -S の無害な文字列", "env -S 'echo hi'", Pass, false},
+		// 値を xargs が stdin から足す形は、内側の CLI の引数を解釈できない
+		{"xargs curl -d (値が stdin)", "xargs curl -d", Ask, false},
+		{"xargs curl URL -d (値が stdin)", "xargs curl https://example.com/ -d", Ask, false},
+		// CLI の後ろに引数が無い形は、操作が全部 stdin から来るので判定できない
+		{"xargs gh (操作が stdin)", "xargs gh", Ask, false},
+		{"xargs -n 3 curl (操作が stdin)", "xargs -n 3 curl", Ask, false},
+		{"env FOO=1 xargs gcloud (操作が stdin)", "env FOO=1 xargs gcloud", Ask, false},
+		{"xargs -I {} gh (操作が stdin)", "xargs -I {} gh", Ask, false},
+		{"timeout 5 xargs gh (操作が stdin)", "timeout -s KILL 5 xargs gh", Ask, false},
+		// 束ねたフラグと長いフラグの値を、実行するコマンドと読まない
+		{"xargs -0n 1 gh (束ねたフラグの値)", "xargs -0n 1 gh", Ask, false},
+		{"xargs --max-args 1 gh (長いフラグの値)", "xargs --max-args 1 gh", Ask, false},
+		{"xargs --max-args=1 gh", "xargs --max-args=1 gh", Ask, false},
+		{"xargs の値の有無が分からない長いフラグ", "xargs --unknown-flag 1 gh", Ask, false},
+		// 置換文字列だけが後ろにある形も、操作が全部 stdin から来る
+		{"xargs -I{} gh {}", "xargs -I{} gh {}", Ask, false},
+		{"xargs -I X gh X", "xargs -I X gh X", Ask, false},
+		// xargs は stdin から操作を足しうるので、どのルールにも当たらない形も確認にする
+		{"xargs gh repo (サブコマンドが途中)", "xargs gh repo", Ask, false},
+		{"xargs git add", "xargs git add", Ask, false},
+		{"xargs gh pr list", "xargs gh pr list", Ask, false},
+		{"env の後ろの xargs gh pr list", "env FOO=1 xargs -n 1 gh pr list", Ask, false},
+		{"xargs の値の有無が分からない長いフラグと gh pr list", "xargs --unknown-flag 1 gh pr list", Ask, false},
+		// xargs 以外のラッパーは引数を足さないので、ルールに当たらなければ通す
+		{"env gh pr list", "env FOO=1 gh pr list", Pass, false},
+		{"timeout git add", "timeout 5 git add a.go", Pass, false},
+		{"find -exec git add", `find . -name x -exec git add {} \;`, Pass, false},
+		{"find -exec gh {} ;", `find . -exec gh {} \;`, Ask, false},
+		// sh -c の文字列は実行時に書き換わるので、Head 限定の allow を効かせない
+		{"xargs sh -c で包んだ Atlassian 添付", `xargs -I{} sh -c "curl -F 'file=@/abs/a.png' https://example.atlassian.net/wiki/api/v2/content/{}/attachment-upload"`, Deny, false},
+
+		// 対象 CLI の名前がトークンとして現れない形は通す
+		{"xargs rg curl の言及", "xargs rg 'curl -d'", Pass, false},
+		{"xargs echo", "xargs echo hi", Pass, false},
+		{"find -name", "find . -name '*.go'", Pass, false},
+		{"xargs rg curl", "xargs rg curl", Pass, false},
+		{"command -v gh", "command -v gh", Pass, false},
+		{"command -v databricks", "command -v databricks", Pass, false},
+		{"command -V curl", "command -V curl", Pass, false},
+		{"xargs rg gh (CLI 名が末尾の引数)", "xargs rg -l gh", Pass, false},
+		{"xargs -n 1 grep curl (CLI 名が末尾の引数)", "xargs -n 1 grep curl", Pass, false},
+		// ラッパー自身のフラグは解釈しない
+		{"find -maxdepth -exec git add", `find . -maxdepth 1 -name '*.go' -exec git add {} \;`, Pass, false},
+		{"find -path -exec gh pr list", `find . -path ./x -exec gh pr list \;`, Pass, false},
+		// find の -exec より前はコマンドではない
+		{"find -name curl -delete", "find . -name curl -delete", Pass, false},
 	})
 }
 
