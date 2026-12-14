@@ -638,6 +638,34 @@ func TestEvaluateGh(t *testing.T) {
 		{"issue edit から claude-review を外すのは対象外", "gh issue edit 42 --remove-label claude-review", Ask, false},
 		{"pr edit claude-review の後に改行で別の書き込み", "gh pr edit 5 --add-label claude-review\ngh pr merge 5 --squash", Ask, false},
 
+		// pr edit: Copilot へのレビュー依頼 (@copilot を単独で足す・外すだけの形) は claude-review と同じ基準で通す
+		{"pr edit 番号に @copilot", "gh pr edit 5 --add-reviewer @copilot", Pass, true},
+		{"pr edit --add-reviewer= で @copilot", "gh pr edit 5 --add-reviewer=@copilot", Pass, true},
+		{"pr edit URL に @copilot", "gh pr edit https://github.com/o/r/pull/5 --add-reviewer @copilot", Pass, true},
+		{"pr edit -R で @copilot", "gh pr edit 5 -R o/r --add-reviewer @copilot", Pass, true},
+		{"pr edit 番号から @copilot を外す", "gh pr edit 5 --remove-reviewer @copilot", Pass, true},
+		{"他人の PR に @copilot", "gh pr edit 77 --add-reviewer @copilot", Deny, false},
+		{"URL で他人の PR に @copilot", "gh pr edit https://github.com/o/r/pull/77 --add-reviewer @copilot", Deny, false},
+		{"dependabot の PR に @copilot", "gh pr edit 501 --add-reviewer @copilot", Deny, false},
+		{"他人の PR から @copilot を外す", "gh pr edit 77 --remove-reviewer @copilot", Deny, false},
+		{"pr edit 照会できない PR に @copilot", "gh pr edit 999 --add-reviewer @copilot", Ask, false},
+		{"pr edit -R を番号の前に置いて他人の PR に @copilot", "gh pr edit -R o/r 77 --add-reviewer @copilot", Ask, false},
+		{"pr edit 番号をフラグの後ろに置いて他人の PR に @copilot", "gh pr edit --add-reviewer @copilot 77", Ask, false},
+		{"pr edit プロジェクト外で対象なしの @copilot", "gh pr edit --add-reviewer @copilot", Ask, false},
+		// @copilot 以外のレビュアー、併記、ほかのフラグが付く形は今の判定のまま
+		{"pr edit @ なしの copilot", "gh pr edit 5 --add-reviewer copilot", Ask, false},
+		{"pr edit @copilot とほかのレビュアーをカンマで併記", "gh pr edit 5 --add-reviewer @copilot,someone", Ask, false},
+		{"pr edit --add-reviewer の複数指定", "gh pr edit 5 --add-reviewer @copilot --add-reviewer someone", Ask, false},
+		{"pr edit @copilot の重複指定", "gh pr edit 5 --add-reviewer @copilot --add-reviewer @copilot", Ask, false},
+		{"pr edit @copilot の追加と除去を同時に", "gh pr edit 5 --add-reviewer @copilot --remove-reviewer @copilot", Ask, false},
+		{"pr edit @copilot にほかのレビュアーの除去", "gh pr edit 5 --add-reviewer @copilot --remove-reviewer someone", Ask, false},
+		{"pr edit チームの除去", "gh pr edit 5 --remove-reviewer o/team", Ask, false},
+		{"pr edit @copilot に claude-review", "gh pr edit 5 --add-reviewer @copilot --add-label claude-review", Ask, false},
+		{"pr edit @copilot に --title", "gh pr edit 5 --add-reviewer @copilot --title changed", Ask, false},
+		{"pr edit @copilot に --attach", "gh pr edit 5 --add-reviewer @copilot --attach ./a.png", Ask, false},
+		{"pr edit @copilot に複数の対象", "gh pr edit 5 6 --add-reviewer @copilot", Ask, false},
+		{"pr edit @copilot の後に改行で別の書き込み", "gh pr edit 5 --add-reviewer @copilot\ngh pr merge 5 --squash", Ask, false},
+
 		// --attach (gh 2.100.0) はローカルのファイルを GitHub へ上げるので allow から外す
 		{"pr create --attach", "gh pr create --title t --body b --attach ./login.png", Ask, false},
 		{"pr create --attach=path", "gh pr create --attach=./login.png", Ask, false},
@@ -772,6 +800,10 @@ func TestEvaluateGhReviewLabelInProject(t *testing.T) {
 		{"符号付きの番号は ask", "gh pr edit +77 --add-label claude-review", Ask, false},
 		{"# を含む対象は ask", "gh pr edit o/r#77 --add-label claude-review", Ask, false},
 		{"# 付きの符号付き番号は ask", "gh pr edit '#+77' --remove-label claude-review", Ask, false},
+		{"対象なしで @copilot を足す", "gh pr edit --add-reviewer @copilot", Pass, true},
+		{"ブランチから @copilot を外す", "gh pr edit feature-x --remove-reviewer @copilot", Pass, true},
+		{"対象なしで -R を付けて @copilot", "gh pr edit -R o/r --add-reviewer @copilot", Ask, false},
+		{"番号の @copilot は作成者の照会で決める", "gh pr edit 77 --add-reviewer @copilot", Deny, false},
 	})
 }
 

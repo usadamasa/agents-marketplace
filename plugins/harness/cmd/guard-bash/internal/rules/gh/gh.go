@@ -386,11 +386,15 @@ func textOrAssigneeEdit(cl *argrule.Cmdline) bool {
 // claude-review は CI の Claude による PR レビュー (claude-review.yml) を起こす。
 var allowLabels = []string{"claude-review"}
 
-// allowLabelEdit は allowLabels のラベルを 1 つ付けるか外すかだけの gh pr edit なら、
-// 対象の位置引数 (書かない形は空文字) と true を返す。--add-label / --remove-label の
-// どちらか一方を 1 回だけ、値をラベル 1 つで渡す形に限る。ほかのラベルの併記 (カンマ区切り・
-// 複数指定) と、-R / --repo 以外のフラグが付く形は ParseStrict の解析か値の比較で外れる。
-func allowLabelEdit(cl *argrule.Cmdline) (target string, ok bool) {
+// allowReviewers は gh pr edit で確認なしに足し外ししてよいレビュアー。
+// @copilot は Copilot のコードレビューを頼む。@ を外した copilot は実在しうるユーザー名なので含めない。
+var allowReviewers = []string{"@copilot"}
+
+// reviewRequestEdit は allowLabels のラベルか allowReviewers のレビュアーを 1 つ足すか外すかだけの
+// gh pr edit なら、対象の位置引数 (書かない形は空文字) と true を返す。--add-label / --remove-label /
+// --add-reviewer / --remove-reviewer のどれか 1 つを 1 回だけ、値を 1 つで渡す形に限る。ほかの値の
+// 併記 (カンマ区切り・複数指定) と、-R / --repo 以外のフラグが付く形は ParseStrict の解析か値の比較で外れる。
+func reviewRequestEdit(cl *argrule.Cmdline) (target string, ok bool) {
 	if cl.Args[0] != "gh" {
 		return "", false
 	}
@@ -398,14 +402,27 @@ func allowLabelEdit(cl *argrule.Cmdline) (target string, ok bool) {
 		fs.StringP("repo", "R", "", "")
 		fs.StringArray("add-label", nil, "")
 		fs.StringArray("remove-label", nil, "")
+		fs.StringArray("add-reviewer", nil, "")
+		fs.StringArray("remove-reviewer", nil, "")
 	})
 	if !ok || len(pos) < 2 || len(pos) > 3 || pos[0] != "pr" || pos[1] != "edit" {
 		return "", false
 	}
-	add, _ := fs.GetStringArray("add-label")
-	remove, _ := fs.GetStringArray("remove-label")
-	labels := append(add, remove...)
-	if len(labels) != 1 || !slices.Contains(allowLabels, labels[0]) {
+	addLabel, _ := fs.GetStringArray("add-label")
+	removeLabel, _ := fs.GetStringArray("remove-label")
+	addReviewer, _ := fs.GetStringArray("add-reviewer")
+	removeReviewer, _ := fs.GetStringArray("remove-reviewer")
+	labels := append(addLabel, removeLabel...)
+	reviewers := append(addReviewer, removeReviewer...)
+	switch {
+	case len(labels) == 1 && len(reviewers) == 0:
+		ok = slices.Contains(allowLabels, labels[0])
+	case len(labels) == 0 && len(reviewers) == 1:
+		ok = slices.Contains(allowReviewers, reviewers[0])
+	default:
+		ok = false
+	}
+	if !ok {
 		return "", false
 	}
 	if len(pos) == 3 {
@@ -414,12 +431,12 @@ func allowLabelEdit(cl *argrule.Cmdline) (target string, ok bool) {
 	return target, true
 }
 
-func allowLabelOnly(cl *argrule.Cmdline) bool {
-	_, ok := allowLabelEdit(cl)
+func reviewRequestOnly(cl *argrule.Cmdline) bool {
+	_, ok := reviewRequestEdit(cl)
 	return ok
 }
 
-// allowLabelTargetConfirmed は allowLabels の付け外しを確認なしで通してよい対象か。
+// reviewRequestTargetConfirmed はレビューの依頼 (reviewRequestEdit) を確認なしで通してよい対象か。
 //
 // 番号・URL (と gh が番号として読む #<n>) で指した PR は、自分が作成したと確定したときに限る。
 // 作成者の照会は verb の直後に置いた番号・URL だけを読むので、-R を手前に置く形や
@@ -428,8 +445,8 @@ func allowLabelOnly(cl *argrule.Cmdline) bool {
 // 対象を書かない形 (今のブランチの PR) とブランチ名で指す形は作成者を照会できない。
 // 対象がプロジェクトのリポジトリだと確定したときに限って通す。GH_REPO の代入や cd を挟む
 // 形は照会が止まり、別リポジトリの -R は一致せず、どちらも外れる。
-func allowLabelTargetConfirmed(cl *argrule.Cmdline) bool {
-	target, _ := allowLabelEdit(cl)
+func reviewRequestTargetConfirmed(cl *argrule.Cmdline) bool {
+	target, _ := reviewRequestEdit(cl)
 	if target == "" || isBranchName(target) {
 		return inProject(cl)
 	}
@@ -523,13 +540,16 @@ var Rules = &argrule.Group{
 			Cond: authoredBySelf,
 			Note: "自分が作成したもの",
 		},
-		// claude-review は付けると CI が PR をレビューし、書き終えると外すラベル。peer の
-		// セッションが自分の PR のレビューを頼めるよう、付け外しだけを確認なしで通す。
+		// claude-review は付けると CI が PR をレビューし、書き終えると外すラベル。@copilot は
+		// Copilot にレビューを頼むレビュアー。peer のセッションが自分の PR のレビューを頼めるよう、
+		// 付け外しだけを確認なしで通す。
 		// allow は OthersRules の deny より先に評価されるので、対象を確定できない形は
 		// ここで外し、他人の PR は deny、それ以外は ask へ落とす。
 		argrule.When{
-			Rule: argrule.Check{Desc: "gh pr edit [<target>] --add-label | --remove-label " + strings.Join(allowLabels, " | ") + " (ラベル 1 つだけで、ほかのフラグを伴わない。-R は可)", Fn: allowLabelOnly},
-			Cond: allowLabelTargetConfirmed,
+			Rule: argrule.Check{Desc: "gh pr edit [<target>] --add-label | --remove-label " + strings.Join(allowLabels, " | ") +
+				", --add-reviewer | --remove-reviewer " + strings.Join(allowReviewers, " | ") +
+				" (値 1 つだけで、ほかのフラグを伴わない。-R は可)", Fn: reviewRequestOnly},
+			Cond: reviewRequestTargetConfirmed,
 			Note: "番号・URL は自分が作成したもの、対象なし・ブランチ名はプロジェクトのリポジトリのもの",
 		},
 		// -X GET / --method GET を明示した gh api は read-only。この形の -f/-F/--field は

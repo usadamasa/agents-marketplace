@@ -330,6 +330,11 @@ func TestRunReviewLabel(t *testing.T) {
 		{name: "GH_REPO の代入で対象なしは ask", command: "GH_REPO=other/repo gh pr edit --add-label claude-review", want: `"permissionDecision":"ask"`},
 		{name: "GH_REPO の代入で番号は ask", command: "GH_REPO=other/repo gh pr edit 5 --add-label claude-review", want: `"permissionDecision":"ask"`},
 		{name: "cd を挟んだ対象なしは ask", command: "cd /other-repo && gh pr edit --add-label claude-review", want: `"permissionDecision":"ask"`},
+		// Copilot へのレビュー依頼もラベルと同じ基準で通す
+		{name: "自分の PR に @copilot を足す", command: "gh pr edit 5 --add-reviewer @copilot"},
+		{name: "対象なしで @copilot を足す", command: "gh pr edit --add-reviewer @copilot"},
+		{name: "他人の PR に @copilot は deny", command: "gh pr edit 77 --add-reviewer @copilot", want: `"permissionDecision":"deny"`},
+		{name: "別リポジトリの -R で @copilot は ask", command: "gh pr edit -R other/repo --add-reviewer @copilot", want: `"permissionDecision":"ask"`},
 	}
 
 	for _, tc := range tests {
