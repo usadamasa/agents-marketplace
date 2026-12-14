@@ -41,24 +41,29 @@ func main() {
 		os.Exit(0)
 	}
 
-	// stdin から JSON 入力を読み取り
-	data, err := io.ReadAll(os.Stdin)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "stdin 読み取りエラー: %v\n", err)
-		os.Exit(1)
-	}
-
-	var input hookInput
-	if err := json.Unmarshal(data, &input); err != nil {
-		fmt.Fprintf(os.Stderr, "JSON パースエラー: %v\n", err)
-		os.Exit(1)
-	}
-
 	home, err := os.UserHomeDir()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "ホームディレクトリ取得エラー: %v\n", err)
 		os.Exit(1)
 	}
+	if err := run(os.Stdin, os.Stdout, home, os.Getenv); err != nil {
+		fmt.Fprintf(os.Stderr, "%v\n", err)
+		os.Exit(1)
+	}
+}
+
+// run は PreToolUse JSON を評価し、deny のときだけ判定 JSON を w へ書く。
+func run(r io.Reader, w io.Writer, home string, getenv func(string) string) error {
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return fmt.Errorf("stdin 読み取りエラー: %w", err)
+	}
+
+	var input hookInput
+	if err := json.Unmarshal(data, &input); err != nil {
+		return fmt.Errorf("JSON パースエラー: %w", err)
+	}
+
 	// macOS の /var → /private/var 等の symlink を解決
 	if resolved, err := pathutil.ResolveRealpath(home); err == nil {
 		home = resolved
@@ -73,24 +78,21 @@ func main() {
 
 	paths := extractToolPaths(input, home)
 	if len(paths) == 0 {
-		os.Exit(0)
+		return nil
 	}
 
 	resolvedPaths := resolvePaths(paths, cwd)
 
 	// 許可パスチェック
-	cfg := loadConfig(home, os.Getenv)
+	cfg := loadConfig(home, getenv)
 	if writesConfig(input.ToolName, resolvedPaths, cfg.path) {
-		writeDeny(configWriteReason(cfg.path))
-		return
+		return writeDeny(w, configWriteReason(cfg.path))
 	}
 	deniedPath := checkPaths(resolvedPaths, home, cwd, cfg.dirs)
 	if deniedPath == "" {
-		os.Exit(0)
+		return nil
 	}
-
-	// deny JSON 出力
-	writeDeny(denyReason(deniedPath, cfg))
+	return writeDeny(w, denyReason(deniedPath, cfg))
 }
 
 // extractToolPaths はツール名に応じてチェック対象パスを抽出する。
@@ -136,8 +138,8 @@ func resolvePaths(paths []string, cwd string) []string {
 	return resolved
 }
 
-// writeDeny は deny JSON を stdout に出力する。
-func writeDeny(reason string) {
+// writeDeny は deny JSON を w に書く。
+func writeDeny(w io.Writer, reason string) error {
 	resp := denyResponse{
 		HookSpecificOutput: hookOutput{
 			HookEventName:            "PreToolUse",
@@ -145,9 +147,13 @@ func writeDeny(reason string) {
 			PermissionDecisionReason: reason,
 		},
 	}
-	out, _ := json.Marshal(resp)
+	out, err := json.Marshal(resp)
+	if err != nil {
+		return err
+	}
 	out = append(out, '\n')
-	_, _ = os.Stdout.Write(out)
+	_, err = w.Write(out)
+	return err
 }
 
 // extractFilePath はツール名に応じたファイルパスを tool_input から抽出する。

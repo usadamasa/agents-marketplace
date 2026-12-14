@@ -9,12 +9,13 @@ import (
 	"testing"
 
 	"github.com/usadamasa/agents-marketplace/plugins/harness/cmd/guard-bash/internal/ghauthor"
+	"github.com/usadamasa/agents-marketplace/plugins/harness/cmd/guard-bash/internal/rules/sandboxexcluded"
 )
 
 // excludedCommands の照合ガードは端末の ~/.claude/settings.json を読む。ここの結合テストは
 // 別の段 (rules、opt-in) を見るもので、端末の設定が混ざると手元と CI で結果が変わる。
 // 存在しないパスを指して「excludedCommands 無し」に固定する。照合ガード自体のテストは
-// internal/bashguard、バイナリへの配線は tests/guard-bash.bats が持つ。
+// internal/bashguard、settings からの配線は TestRunWiresSettings が持つ。
 func TestMain(m *testing.M) {
 	if err := os.Setenv("CLAUDE_SETTINGS_JSON", filepath.Join(os.TempDir(), "guard-bash-test-no-settings.json")); err != nil {
 		panic(err)
@@ -669,5 +670,54 @@ func TestRunUnparsableCommand(t *testing.T) {
 	}
 	if got := out.String(); !strings.Contains(got, `"permissionDecision":"ask"`) {
 		t.Errorf("ask を期待したが %q", got)
+	}
+}
+
+// TestRunWiresSettings は、CLAUDE_SETTINGS_JSON が指す settings の excludedCommands を run() が判定に使うことを見る。
+func TestRunWiresSettings(t *testing.T) {
+	settingsPath := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(settingsPath, []byte(`{"sandbox":{"excludedCommands":["gh *"]}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CLAUDE_SETTINGS_JSON", settingsPath)
+	t.Setenv("CLAUDE_PROJECT_DIR", "")
+	t.Cleanup(sandboxexcluded.ReloadForTest())
+
+	tests := []struct {
+		name         string
+		in           string
+		wantContains []string
+	}{
+		{
+			name:         "excludedCommands の対象をパイプで受ける形は、原因を名指しして deny する",
+			in:           `{"tool_name":"Bash","tool_input":{"command":"gh api rate_limit | tail -1"}}`,
+			wantContains: []string{`"permissionDecision":"deny"`, "パイプ"},
+		},
+		{
+			name:         "破壊的操作の deny は、照合外れの deny より先に返す",
+			in:           `{"tool_name":"Bash","tool_input":{"command":"echo hi && gh repo delete owner/repo --yes"}}`,
+			wantContains: []string{`"permissionDecision":"deny"`, "gh の危険な操作"},
+		},
+		{
+			name: "Bash 以外のツールでは何も出力しない",
+			in:   `{"tool_name":"Read","tool_input":{"file_path":"/etc/hosts"}}`,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var out strings.Builder
+			if err := run(strings.NewReader(tc.in), &out); err != nil {
+				t.Fatalf("run() = %v, want nil", err)
+			}
+			got := out.String()
+			if len(tc.wantContains) == 0 && got != "" {
+				t.Errorf("出力なしを期待したが %q", got)
+			}
+			for _, want := range tc.wantContains {
+				if !strings.Contains(got, want) {
+					t.Errorf("出力に %q が含まれない: %q", want, got)
+				}
+			}
+		})
 	}
 }
