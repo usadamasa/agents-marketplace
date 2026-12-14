@@ -18,12 +18,11 @@ HTML とヘッドレス Chrome (puppeteer) の組み合わせより軽く、単�
 
 ```bash
 # Typst (aqua 管理のリポジトリなら aqua.yaml に typst/typst を追加して `aqua i`)
-typst --version           # PATH にある場合
-aqua exec -- typst --version  # aqua 管理の場合
+typst --version
 
 # 日本語フォント
 brew install --cask font-noto-sans-cjk-jp
-aqua exec -- typst fonts | grep -i "noto sans cjk"   # ファミリ名確認: "Noto Sans CJK JP"
+typst fonts | grep -i "noto sans cjk"   # ファミリ名確認: "Noto Sans CJK JP"
 ```
 
 - 未インストールなら `brew install typst` するか aqua へ追加してから、次の手順へ進む。
@@ -51,10 +50,10 @@ aqua exec -- typst fonts | grep -i "noto sans cjk"   # ファミリ名確認: "N
 
 ```bash
 # PDF (ベクター・印刷可)
-aqua exec -- typst compile main.typ out.pdf
+typst compile main.typ out.pdf
 
 # 確認用 PNG (96dpi 相当)
-aqua exec -- typst compile main.typ preview.png --ppi 96
+typst compile main.typ preview.png --ppi 96
 ```
 
 ### Step 4: 出力確認
