@@ -145,6 +145,7 @@ tests/
 | `bindkey: command not found` | モックをテスト対象より先に読み込む |
 | 変数が変更されない | `run` の代わりに直接実行 |
 | `trap: undefined signal: RETURN` | `trap ... EXIT` を使う (bash 互換) |
+| macOS で 1 件が 1 秒を超える | モックを `setup` で毎回書き出している。`setup_file` で 1 度作り `ln -f` で置く ([reference.md](reference.md)) |
 | モックを置いた途端テストがハングする | 呼び出し回数を数えるモックで本物を `exec` している。aqua shim が PATH を再解決して無限再帰する ([reference.md](reference.md)) |
 
 ## 詳細情報
