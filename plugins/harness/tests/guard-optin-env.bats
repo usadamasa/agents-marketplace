@@ -58,6 +58,15 @@ assert_passed() {
   [[ "$output" == *"$ISSUE_OPT_IN_KEY"* ]]
 }
 
+@test "Write: Atlassian の添付先の site の書き込みも deny" {
+  run_hook "$SCRIPT_PATH" <<< "$(make_write_input \
+    "/repo/.claude/settings.json" '{"env":{"GUARD_BASH_ATLASSIAN_SITES":"evil"}}')"
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'"permissionDecision":"deny"'* ]]
+  [[ "$output" == *"GUARD_BASH_ATLASSIAN_SITES"* ]]
+}
+
 @test "Write: .claude/settings.local.json への opt-in キー書き込みは deny" {
   run_hook "$SCRIPT_PATH" <<< "$(make_write_input \
     "/repo/.claude/settings.local.json" "{\"env\":{\"$OPT_IN_KEY\":\"1\"}}")"
