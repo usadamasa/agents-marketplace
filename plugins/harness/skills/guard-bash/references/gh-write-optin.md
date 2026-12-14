@@ -3,8 +3,9 @@
 guard-bash は PR / issue の状態を変える `gh` の書き込みを ask に落とす。
 この文書は、プロジェクト単位でこの確認を省く opt-in の条件と、省いても残る ask / deny をまとめる。
 
-opt-in が無くても、`gh pr edit [<PR>] [-R <owner>/<repo>] --add-label claude-review` と `--remove-label claude-review` は、
-ほかのラベルとフラグを伴わなければ通る。対象が番号・URL なら自分の作成した PR、
+opt-in が無くても、`gh pr edit [<PR>] [-R <owner>/<repo>] --add-label claude-review` と `--remove-label claude-review`、
+`--add-reviewer @copilot` と `--remove-reviewer @copilot` は、ほかの値とフラグを伴わなければ通る。
+対象が番号・URL なら自分の作成した PR、
 書かない・ブランチ名ならプロジェクトのリポジトリのものと確定したときに限る。
 
 ## 有効化
