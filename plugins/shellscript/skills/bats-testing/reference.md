@@ -97,6 +97,46 @@ jq() { COUNT=$((COUNT + 1)); printf '%s\t%s\n' "Bash" "$MOCK_CMD"; }
 モックは本物の出力の代わりに、テストが期待する固定値を `printf` で返す。
 本物の出力が要るテストでは、回数を数えるモックを PATH に置かない。
 
+### PATH に置くモックはテストごとに書き出さない
+
+macOS では、新しく作った実行ファイルの初回の exec に 150〜600ms かかる。
+同じファイルの 2 回目と、既にあるファイルへの hardlink・symlink は数 ms で済む。
+`setup` でモックや wrapper を毎回書き出すと、テスト 1 件が 1 秒を超える。
+`cp` で複製したファイルも新しいファイルなので、同じだけかかる。
+
+実体は `setup_file` で 1 度だけ作り、各テストからは `ln -f` で置く。
+置き場を `$BATS_RUN_TMPDIR` にすると、複数のファイルで同じモックを使っても bats の実行ごとに 1 回で済む。
+挙動をテストごとに変えるなら、モックの中身ではなく、モックが読むファイルや環境変数を変える。
+
+```bash
+setup_file() {
+  SHARED="$BATS_RUN_TMPDIR/mocks"
+  export SHARED
+  [ -d "$SHARED" ] && return 0
+  mkdir -p "$SHARED"
+  cat >"$SHARED/go-fail" <<'EOF'
+#!/bin/bash
+cat "$WORKDIR/go-fail-msg" >&2
+exit 1
+EOF
+  chmod +x "$SHARED/go-fail"
+}
+
+mock_go_fail() {
+  printf '%s\n' "$1" >"$WORKDIR/go-fail-msg"
+  ln -f "$SHARED/go-fail" "$MOCK_PATH/go"
+}
+```
+
+hardlink は実体を共有するので、次の 2 つが壊れる。
+
+- `>"$MOCK_PATH/go"` での上書きは共有の実体を書き換え、後に続くテストが誤動作する。
+  差し替えは `ln -f` で張り直す。`ln -f` と `mv` は名前を置き直すだけで、実体は書き換えない。
+- 対象スクリプトが置いたファイルを `mv -f` で置き換える場合、移動元と移動先が同じ実体の hardlink だと
+  mv が失敗する。モックがビルド結果のようなファイルを出力するなら、hardlink ではなく symlink で置く。
+
+この時間は Claude Code の sandbox の中で測った値で、sandbox の外での効き方は確かめていない。
+
 ### モックの読み込み順序
 
 モックは必ずテスト対象より先に読み込む。
