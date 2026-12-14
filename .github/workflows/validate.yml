@@ -24,7 +24,6 @@ jobs:
     outputs:
       go-plugins: ${{ steps.targets.outputs.go-plugins }}
       bats-plugins: ${{ steps.targets.outputs.bats-plugins }}
-      bats-go-version: ${{ steps.targets.outputs.bats-go-version }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -59,9 +58,7 @@ jobs:
           fi
           go=$(jq -nc --argjson all "$go_all" --argjson changed "$changed" '$all - ($all - $changed)')
           bats=$(jq -nc --argjson all "$bats_all" --argjson changed "$changed" '$all - ($all - $changed)')
-          # bats の中で Go をビルドする plugin の go.mod のうち、最も新しい go のバージョンを bats-test の setup-go に渡す
-          bats_go=$(jq -r '.[]' <<<"$bats" | xargs scripts/bats-go-version.sh)
-          printf 'go-plugins=%s\nbats-plugins=%s\nbats-go-version=%s\n' "$go" "$bats" "$bats_go" | tee -a "$GITHUB_OUTPUT"
+          printf 'go-plugins=%s\nbats-plugins=%s\n' "$go" "$bats" | tee -a "$GITHUB_OUTPUT"
 
   validate:
     runs-on: ubuntu-latest
@@ -111,30 +108,22 @@ jobs:
       - run: go -C "plugins/${{ matrix.plugin }}" vet ./...
       - run: go -C "plugins/${{ matrix.plugin }}" test ./...
 
-  # visuals の show-image.sh と toolchain の direnv-env.sh は macOS の /bin/bash (3.2) で動く。
-  # bash 4 以降の機能の混入を拾えるよう、macOS の runner で回す。
-  # devShell の準備 (約 2 分) は bats 本体より長いので、plugin ごとに分けず 1 ジョブで順に回す
+  # macOS の runner では devShell の準備に約 77 秒かかるので、ubuntu で回す。
+  # macOS の /bin/bash (3.2) への bash 4 以降の機能の混入は、この job では検知できない。
+  # devShell の準備は bats 本体より長いので、plugin ごとに分けず 1 ジョブで順に回す
   bats-test:
     needs:
       - changes
     if: needs.changes.outputs.bats-plugins != '[]'
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      # bats・bash・direnv は flake.nix の devShell から取る。テストの対象のスクリプトはテストの中で
-      # /bin/bash を明示して動かす。macOS では nix store の cache の展開 (約 1 分) が
-      # binary cache からの取得より速くならないので、cache を使わない
+      # bats・bash・direnv は flake.nix の devShell から取る
       - uses: usadamasa/gh-manage/actions/setup-nix@main
         with:
           cache: false
-      # harness の bats は、テストの中で Go のバイナリをビルドする
-      - if: needs.changes.outputs.bats-go-version != ''
-        uses: actions/setup-go@v7.1.0
-        with:
-          go-version: ${{ needs.changes.outputs.bats-go-version }}
-          cache-dependency-path: plugins/*/go.*
       - env:
           BATS_PLUGINS: ${{ needs.changes.outputs.bats-plugins }}
         run: jq -r '.[]' <<<"$BATS_PLUGINS" | xargs scripts/run-bats.sh

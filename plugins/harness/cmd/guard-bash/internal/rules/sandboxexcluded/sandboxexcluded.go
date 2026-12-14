@@ -94,6 +94,14 @@ var projectSettingsFiles = []string{"settings.json", "settings.local.json"}
 // コマンド名の集合。プロセスにつき 1 回だけ読む。
 var excludedBases = sync.OnceValue(loadExcludedBases)
 
+// ReloadForTest は settings を次の判定で読み直させ、元へ戻す関数を返す。
+// 別の package のテストが、環境変数で指した settings からの配線を同じプロセスで確かめるのに使う。
+func ReloadForTest() (restore func()) {
+	orig := excludedBases
+	excludedBases = sync.OnceValue(loadExcludedBases)
+	return func() { excludedBases = orig }
+}
+
 // loadExcludedBases は user スコープとプロジェクトスコープの excludedCommands を合わせる。
 // 読めないファイルは飛ばす (プロジェクトスコープは無いのが普通)。
 func loadExcludedBases() map[string]bool {
