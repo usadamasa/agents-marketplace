@@ -92,20 +92,13 @@ env を書かずに終わっている。nix の初回や `flake.lock` 更新直�
 ## 推奨しない形
 
 どれも「PATH に無い」を手で補う呼び出し方になる。`.envrc` を反映させれば要らない。
+`.envrc` の無いリポジトリでも包まずに `.envrc` を書く (「診断」の表の最後の行)。
 
 | 呼び出し方 | 起きること |
 | ---- | ---- |
 | `direnv exec . <cmd>`、`PATH=…/aquaproj-aqua/bin:$PATH <cmd>`、`AQUA_POLICY_CONFIG=… <cmd>`、shim や実体の絶対パス | `excludedCommands` の照合から外れ、全体が sandbox 内で動く。lazy install が x509 で落ちる。`export` は次の Bash 呼び出しに残らない |
 | `aqua exec -- <cmd>` | 単発は動くが、aqua は `<cmd>` 1 つしか解決せず、`<cmd>` が起こす子 (`task lint` の中の `golangci-lint`) は PATH に無く exit 127。`.envrc` の変数も無いので policy の要るパッケージは code 002 |
 | `nix develop -c <cmd>`、`nix shell … -c <cmd>`、`nix run …`、`/nix/store/…/bin/<cmd>` の絶対パス、`PATH=/nix/store/…:$PATH <cmd>` | 単発は動くが毎回 flake を評価し直し、`.envrc` が未反映なことを隠す。store path の直書きは `flake.lock` を更新すると消える。例外は store を温めるだけの `nix develop --command true` (包むコマンドが無いので、これらの問題は起きない) |
-
-| 言い訳 | 実際 |
-| ---- | ---- |
-| 「`aqua exec` ならさっき動いた」 | 単発は動く。`task` を包むと中のツールが 127、policy の要るものは 002 |
-| 「`nix develop -c task lint` は動くし devShell と同じバージョンだ」 | 動くのはその 1 回だけ。次に前置きなしで実行する `task` は 127 のまま。`.envrc` を反映させれば包む必要が無い |
-| 「このリポジトリには `.envrc` が無いから `aqua exec` で個別に実行する」 | 無いなら配線を足す。`use_aqua` は 10 行、`use flake` は 3 行で、以後は `task` も前置きなしで通る |
-| 「worktree だから `.envrc` が違う」 | 違うのではなく未反映。サブディレクトリへ `cd` し直せば worktree の `.envrc` が読まれる |
-| 「policy は前置きで渡すしかない」 | `.envrc` と Taskfile の `env:` が渡す。スクリプトなら自分で export する |
 
 ## 仕組み
 
