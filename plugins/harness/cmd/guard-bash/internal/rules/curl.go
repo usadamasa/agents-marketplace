@@ -1,6 +1,8 @@
 package rules
 
 import (
+	"os"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -62,8 +64,11 @@ func curlFlags(fs *pflag.FlagSet) {
 	}
 }
 
-// curlSends は curl がデータを送る形か。
+// curlSends は curl がデータを送る形か。Atlassian の添付アップロードは除く。
 func curlSends(cl *argrule.Cmdline) bool {
+	if len(cl.Args) > 0 && cl.Args[0] == "curl" && curlAtlassianUpload(cl.Args[1:]) {
+		return false
+	}
 	return argrule.AnyView(cl, "curl", func(v *argrule.View) bool {
 		if v.Changed(curlSendFlags...) {
 			return true
@@ -73,6 +78,55 @@ func curlSends(cl *argrule.Cmdline) bool {
 			return slices.ContainsFunc(curlWriteMethods, func(w string) bool { return strings.HasPrefix(m, w) })
 		})
 	})
+}
+
+// curlAtlassianUploadURL は Atlassian MCP の createConfluenceAttachment が返す宛先。
+// 文字列全体を照合し、userinfo・クエリ・glob のように curl と解釈がずれる形を落とす。
+var curlAtlassianUploadURL = regexp.MustCompile(`^https://([a-z0-9][a-z0-9-]*)\.atlassian\.net/wiki/api/v2/content/[0-9]+/attachment-upload$`)
+
+// curlAtlassianSitesEnv は添付を上げてよい site (`<site>.atlassian.net` の <site>) をカンマ区切りで持つ。
+// 任意の site を通すと、渡された URL とトークンで手元のファイルを他人の Confluence へ上げられる。
+// site を公開リポジトリに書かないよう、利用者の環境から受け取る。未設定なら例外を無効にする。
+const curlAtlassianSitesEnv = "GUARD_BASH_ATLASSIAN_SITES"
+
+func curlAtlassianSiteAllowed(site string) bool {
+	for s := range strings.SplitSeq(os.Getenv(curlAtlassianSitesEnv), ",") {
+		if s = strings.TrimSpace(s); s != "" && s == site {
+			return true
+		}
+	}
+	return false
+}
+
+// curlAtlassianUploadFlags は添付アップロードで付けてよいフラグ。
+// 未宣言のフラグ (--url、--next) は宛先を足せるので、ParseStrict で弾く。
+var curlAtlassianUploadFlags = []string{"fail", "form", "header", "location", "request", "show-error", "silent"}
+
+// curlAtlassianUpload は curl の引数が、Atlassian の添付 1 件への --form の POST だけか。
+//
+// 見た argv と実行時の argv が一致する形に限る。argv の先頭が curl でない形 (xargs や op run の
+// ラップ) は後ろに引数を足せる。展開を含む引数 (空文字になる) と、glob・ブレースの字を含む引数は
+// 語分割や展開で増えうる。クォートの有無は argv から分からないので、字を含めば止める。
+func curlAtlassianUpload(args []string) bool {
+	if slices.ContainsFunc(args, func(a string) bool { return a == "" || strings.ContainsAny(a, "*?[]{}") }) {
+		return false
+	}
+	fs, pos, ok := argrule.ParseStrict(args, curlFlags)
+	if !ok || len(pos) != 1 || !fs.Changed("form") {
+		return false
+	}
+	m := curlAtlassianUploadURL.FindStringSubmatch(pos[0])
+	if m == nil || !curlAtlassianSiteAllowed(m[1]) {
+		return false
+	}
+	allowed := true
+	fs.Visit(func(f *pflag.Flag) {
+		if !slices.Contains(curlAtlassianUploadFlags, f.Name) {
+			allowed = false
+		}
+	})
+	methods, _ := fs.GetStringArray("request")
+	return allowed && !slices.ContainsFunc(methods, func(m string) bool { return m != "POST" })
 }
 
 // curlRules は curl のうちデータを送る形だけを止める。
@@ -90,7 +144,7 @@ var curlRules = &argrule.Group{
 	Flags: curlFlags,
 	Deny: []argrule.Rule{
 		argrule.Check{
-			Desc: "curl のボディ・フォーム・アップロード・資格情報のフラグ、非 GET の --request",
+			Desc: "curl のボディ・フォーム・アップロード・資格情報のフラグ、非 GET の --request (GUARD_BASH_ATLASSIAN_SITES の site の添付アップロードへの --form は除く)",
 			Fn:   curlSends,
 		},
 	},

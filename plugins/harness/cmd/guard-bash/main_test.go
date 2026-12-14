@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -555,6 +557,28 @@ func TestRunInvalidJSON(t *testing.T) {
 	}
 	if got := out.String(); !strings.Contains(got, `"permissionDecision":"ask"`) {
 		t.Errorf("ask を期待したが %q", got)
+	}
+}
+
+// Atlassian MCP が返す添付アップロードの curl は、継続行のままの形で通る。
+func TestRunAtlassianAttachmentUpload(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("GUARD_BASH_ATLASSIAN_SITES", "example")
+	cmd := "curl --location 'https://example.atlassian.net/wiki/api/v2/content/123/attachment-upload' \\\n" +
+		"  --header 'Accept: application/json' \\\n" +
+		"  --header 'Authorization: Bearer tok' \\\n" +
+		"  --form 'file=@\"/abs/path/to/file.png\"' \\\n" +
+		"  --form 'comment=c'"
+	input, err := json.Marshal(map[string]any{"tool_name": "Bash", "tool_input": map[string]string{"command": cmd}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	if err := run(bytes.NewReader(input), &out); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if got := out.String(); got != "" {
+		t.Errorf("通過 (出力なし) を期待したが %q", got)
 	}
 }
 

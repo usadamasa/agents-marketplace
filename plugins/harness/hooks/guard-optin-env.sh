@@ -33,9 +33,11 @@ deny_tool() {
 }
 
 # OPT_IN_KEYS は Claude Code が settings へ書き込んではいけない opt-in 用の環境変数名。
+# GUARD_BASH_ATLASSIAN_SITES は curl の添付アップロードを通す site を決める。
 OPT_IN_KEYS=(
   CLAUDE_ALLOW_GH_PR_WRITES
   CLAUDE_ALLOW_GH_ISSUE_WRITES
+  GUARD_BASH_ATLASSIAN_SITES
 )
 
 # MATCHED_KEY は matched_opt_in_key が見つけたキー名を返すための変数。
