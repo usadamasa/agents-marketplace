@@ -16,16 +16,13 @@ HTML とヘッドレス Chrome (puppeteer) の組み合わせより軽く、単�
 
 ## 前提ツール
 
-```bash
-# Typst (aqua 管理のリポジトリなら aqua.yaml に typst/typst を追加して `aqua i`)
-typst --version
+- `typst`
+- 日本語フォント Noto Sans CJK JP
 
-# 日本語フォント
-brew install --cask font-noto-sans-cjk-jp
+```bash
+typst --version
 typst fonts | grep -i "noto sans cjk"   # ファミリ名確認: "Noto Sans CJK JP"
 ```
-
-- 未インストールなら `brew install typst` するか aqua へ追加してから、次の手順へ進む。
 
 ## 基本ワークフロー
 
@@ -33,9 +30,9 @@ typst fonts | grep -i "noto sans cjk"   # ファミリ名確認: "Noto Sans CJK 
 
 `references/template.typ` を雛形にして、次の点を押さえる。
 
-- **ページは固定サイズ**。HTML のモックがあるなら、px 値を **そのまま pt に 1:1 移植**すると見た目を再現しやすい
+- ページは固定サイズにする。HTML のモックがあるなら、px 値をそのまま pt に 1:1 で移植すると見た目を再現しやすい
   (例: 1600×1200px の 4:3 → `#set page(width: 1600pt, height: 1200pt)`)。
-- フォントは **Noto Sans CJK JP を第一候補**にする (Hiragino 等が無い環境でも同じ見た目)。
+- フォントは Noto Sans CJK JP を第一候補にする (Hiragino 等が無い環境でも同じ見た目)。
 - レイアウトは `grid` で組む。`columns`/`rows` に固定値と `1fr` を混在でき、`colspan`/`rowspan` も使える。
 - ページ高さを埋めるには、トップレベルを `grid(rows: (auto, 1fr, auto, ...))` にして主役ブロックを `1fr` 行に置く。
 - 装飾には `block(fill:, stroke:, radius:, inset:)` を使う。グラデーションは `gradient.linear(c1, c2, angle: ..deg)`、
@@ -44,7 +41,7 @@ typst fonts | grep -i "noto sans cjk"   # ファミリ名確認: "Noto Sans CJK 
 ### Step 2: アイコン/図は SVG を埋め込む
 
 - 自己完結した SVG ファイルを `image("icons/foo.svg", width: 96pt)` で読み込む。
-- **入れ子 SVG (SVG が別 SVG を href 参照) は Typst 非対応**。1 ファイルに完結させる。
+- 入れ子 SVG (SVG が別 SVG を href 参照) は Typst 非対応。1 ファイルに完結させる。
 
 ### Step 3: コンパイル
 

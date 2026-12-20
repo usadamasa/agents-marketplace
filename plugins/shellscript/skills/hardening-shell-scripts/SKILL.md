@@ -13,7 +13,7 @@ shellcheck が拾えない方針と、
 - `set -euo pipefail` をスクリプト冒頭に記述する
 - `|| true` でエラーを握り潰さない。`if !` で捕捉してログ出力する
 - 関数の戻り値・`mktemp`/`mv` の失敗を必ずチェックする (`set -e` は if ブロック内で抑制される)
-- `echo` より `printf '%s\n'` を優先する (引数解釈の制御)
+- 変数の値で始まる出力は、`echo` より `printf '%s\n'` を優先する (引数解釈の制御)。`ERROR: ` のような固定の文言で始まるメッセージは `echo` でよい
 - 前提条件未充足 (ツール未インストール等) はエラー終了する。警告してスキップする防御的パターンは書かない
 - ループ内でリモート呼び出し (`gh` `gcloud` `curl` 等) するときは stderr を捨てない (`2>/dev/null` 禁止)。失敗時に `rc=1` しか残らないと TLS エラーや PreToolUse hook の deny を後から特定できなくなる。`out=$(cmd 2>&1)` で捕捉するか stderr をそのまま流す
 - 外部入力のパスは絶対パスであることを検証する
@@ -112,6 +112,25 @@ readonly SCRIPT_DIR
 
 ライブラリの中で `readonly` にすると、同じプロセスが 2 回 `source` したとき
 `readonly variable` になって落ちる。ライブラリの定数を凍結するなら、二重読み込みを先頭で弾いてからにする。
+
+## for で回す語の一覧を配列にする
+
+`for` で回す語の一覧は、ループの前で配列に切り出し、1 行 1 語・辞書順で書く。
+処理の順序に意味がある一覧は、その順に並べる。
+
+```bash
+readonly REQUIRED_COMMANDS=(
+  gh
+  git
+  jq
+)
+for cmd in "${REQUIRED_COMMANDS[@]}"; do
+  if ! command -v "$cmd" >/dev/null; then
+    echo "ERROR: command not found: $cmd" >&2
+    exit 1
+  fi
+done
+```
 
 ## 見落としやすい形
 
