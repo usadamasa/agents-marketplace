@@ -153,6 +153,138 @@ func TestEvaluateGcloud(t *testing.T) {
 	})
 }
 
+func TestEvaluateTerraform(t *testing.T) {
+	runEvalCases(t, []evalCase{
+		{"destroy", "terraform destroy", Deny, false},
+		{"destroy -auto-approve", "terraform destroy -auto-approve", Deny, false},
+		{"destroy -target", "terraform destroy -target=aws_instance.web", Deny, false},
+		{"-chdir の後ろの destroy", "terraform -chdir=infra destroy -auto-approve", Deny, false},
+		{"-chdir の値が展開", `terraform -chdir="$DIR" destroy`, Deny, false},
+		{"apply -destroy", "terraform apply -destroy", Deny, false},
+		{"apply -auto-approve -destroy", "terraform apply -auto-approve -destroy", Deny, false},
+		{"apply --destroy", "terraform apply --destroy", Deny, false},
+		{"apply -destroy=true", "terraform apply -destroy=true", Deny, false},
+		{"apply -var の後ろの -destroy", "terraform apply -var 'a=b' -destroy", Deny, false},
+		{"-chdir の後ろの apply -destroy", "terraform -chdir=infra apply -destroy", Deny, false},
+		{"timeout で包む", "timeout 60 terraform -chdir=infra destroy", Deny, false},
+		{"bash -c の中", "bash -c 'cd infra && terraform destroy'", Deny, false},
+
+		{"apply", "terraform apply -auto-approve", Pass, false},
+		{"apply -destroy=false", "terraform apply -destroy=false", Pass, false},
+		{"plan", "terraform plan", Pass, false},
+		{"plan -destroy", "terraform plan -destroy", Pass, false},
+		{"plan -refresh=false", "terraform plan -refresh=false", Pass, false},
+		{"-chdir の後ろの plan", "terraform -chdir=infra plan -out=p.tfplan", Pass, false},
+		{"fmt -check", "terraform fmt -check -recursive", Pass, false},
+		{"-version", "terraform -version", Pass, false},
+		{"-v", "terraform -v", Pass, false},
+		{"-help", "terraform -help", Pass, false},
+		{"destroy -help", "terraform destroy -help", Pass, false},
+		{"destroy という名前の引数", "terraform workspace select destroy", Pass, false},
+		{"引数無し", "terraform", Pass, false},
+	})
+}
+
+func TestEvaluateGsutil(t *testing.T) {
+	runEvalCases(t, []evalCase{
+		{"rm", "gsutil rm gs://bucket/object", Deny, false},
+		{"rm -r", "gsutil rm -r gs://bucket", Deny, false},
+		{"-m rm", "gsutil -m rm -r gs://bucket", Deny, false},
+		{"-mq rm (束ねたフラグ)", "gsutil -mq rm -r gs://bucket", Deny, false},
+		{"-m -q rb", "gsutil -m -q rb gs://bucket", Deny, false},
+		{"-o の後ろの rm", "gsutil -o GSUtil:parallel_process_count=1 rm gs://bucket/object", Deny, false},
+		{"-h の後ろの rm", "gsutil -h x-goog-meta-a:b rm gs://bucket/object", Deny, false},
+		{"-u の後ろの rm", "gsutil -u my-project rm gs://bucket/object", Deny, false},
+		{"-i の後ろの rm", "gsutil -i sa@example.com rm gs://bucket/object", Deny, false},
+		{"--multithreaded --quiet rm", "gsutil --multithreaded --quiet rm gs://bucket/object", Deny, false},
+		{"rb", "gsutil rb gs://bucket", Deny, false},
+		{"rb -f", "gsutil rb -f gs://bucket", Deny, false},
+		{"rm の別名 del", "gsutil del gs://bucket/object", Deny, false},
+		{"rm の別名 delete", "gsutil delete gs://bucket/object", Deny, false},
+		{"rm の別名 remove", "gsutil remove gs://bucket/object", Deny, false},
+		{"rb の別名 deletebucket", "gsutil deletebucket gs://bucket", Deny, false},
+		{"rb の別名 removebucket", "gsutil removebucket gs://bucket", Deny, false},
+		{"rb の別名 removebuckets", "gsutil removebuckets gs://bucket", Deny, false},
+		{"rb の別名 rmdir", "gsutil rmdir gs://bucket", Deny, false},
+		{"xargs で包む", "xargs gsutil -m rm", Deny, false},
+		{"展開だけの引数の後ろの rm", "gsutil $OPTS -m rm -r gs://bucket", Deny, false},
+		// gsutil の -h は help ではない
+		{"rm の末尾の -h", "gsutil rm -r gs://bucket -h", Deny, false},
+		{"rm --help", "gsutil rm --help", Pass, false},
+
+		{"ls", "gsutil ls", Pass, false},
+		{"ls -lh", "gsutil ls -lh gs://bucket", Pass, false},
+		{"du -sh", "gsutil du -sh gs://bucket", Pass, false},
+		{"cp", "gsutil -m cp -r ./dist gs://bucket/rm", Pass, false},
+		{"mv", "gsutil mv gs://a/x gs://b/x", Pass, false},
+		{"rm という名前の引数", "gsutil help rm", Pass, false},
+		{"version", "gsutil --version", Pass, false},
+	})
+}
+
+func TestEvaluateDocker(t *testing.T) {
+	runEvalCases(t, []evalCase{
+		{"run -v", "docker run -v /:/host alpine sh", Deny, false},
+		{"run -v :ro", "docker run -v /:/host:ro alpine sh", Deny, false},
+		{"run -v= ", "docker run -v=/:/host alpine sh", Deny, false},
+		{"run -v に値を続ける", "docker run -v/:/host alpine sh", Deny, false},
+		{"run -itv (束ねたフラグ)", "docker run -itv /:/host alpine sh", Deny, false},
+		{"run --volume", "docker run --volume /:/host alpine sh", Deny, false},
+		{"run --volume=", "docker run --volume=/:/host alpine sh", Deny, false},
+		{"run --mount", "docker run --mount type=bind,source=/,target=/host alpine sh", Deny, false},
+		{"run --mount=", "docker run --mount=type=bind,src=/,dst=/host,readonly alpine sh", Deny, false},
+		{"run --mount の key が大文字", "docker run --mount type=bind,Source=/,target=/host alpine sh", Deny, false},
+		{"run --mount の CSV のクォート", `docker run --mount 'type=bind,"source=/",target=/host' alpine sh`, Deny, false},
+		{"2 つ目の -v", `docker run -v "$PWD":/w -v /:/host alpine sh`, Deny, false},
+		{"2 つ目の --mount", "docker run --mount type=bind,src=/tmp,dst=/t --mount type=bind,src=/,dst=/host alpine sh", Deny, false},
+		{"ほかのフラグの後ろ", "docker run --rm --privileged --name x -e A=1 --network host -v /:/host alpine sh", Deny, false},
+		{"値が - で始まるフラグの後ろ", "docker run --memory-swap -1 -v /:/host alpine sh", Deny, false},
+		{"展開だけの引数の後ろ", "docker run $OPTS -v /:/host alpine sh", Deny, false},
+		{"// の形", "docker run -v //:/host alpine sh", Deny, false},
+		{"/. の形", "docker run -v /.:/host alpine sh", Deny, false},
+		{"/../ の形", "docker run -v /tmp/..:/host alpine sh", Deny, false},
+		{"create", "docker create -v /:/host alpine sh", Deny, false},
+		{"container run", "docker container run -v /:/host alpine sh", Deny, false},
+		{"container create", "docker container create --mount type=bind,src=/,dst=/host alpine", Deny, false},
+		{"グローバルフラグの後ろの run", "docker --context remote -D run -v /:/host alpine sh", Deny, false},
+		{"-H の後ろの run", "docker -H unix:///var/run/docker.sock run -v /:/host alpine sh", Deny, false},
+		{"timeout で包む", "timeout 60 docker run -v /:/host alpine sh", Deny, false},
+		// イメージより後ろの -h と --help はコンテナの引数で、docker の help にならない
+		{"コンテナの引数の -h", "docker run -v /:/host alpine df -h", Deny, false},
+		{"コンテナの引数の --help", "docker run -v /:/host alpine sh -c 'ls /host' --help", Deny, false},
+		{"timeout で包んだコンテナの引数の -h", "timeout 60 docker run -v /:/host alpine df -h", Deny, false},
+		{"--help=false", "docker run --help=false -v /:/host alpine sh", Deny, false},
+		{"--disable-content-trust の後ろ", "docker run --disable-content-trust alpine -v /:/host", Pass, false},
+		{"グローバルフラグの値が展開", `docker --context="$CTX" run -v /:/host alpine sh`, Deny, false},
+		{"container の後ろが展開", `docker container $OPTS run -v /:/host alpine sh`, Deny, false},
+		{"volume-opt の device", "docker run --mount type=volume,dst=/host,volume-opt=type=none,volume-opt=o=bind,volume-opt=device=/ alpine sh", Deny, false},
+
+		// コンテナの中で動くコマンドは、ほかの CLI のルールで判定しない
+		{"exec の中の curl -X POST", "docker exec app curl -X POST http://localhost:8080/x", Pass, false},
+		{"compose exec の中の curl -d", "docker compose exec web curl -d a=1 http://localhost/", Pass, false},
+		{"run の中の git commit --no-verify", "docker run --rm alpine/git git commit --no-verify -m x", Pass, false},
+		{"run の中の terraform destroy", "docker run --rm hashicorp/terraform terraform destroy", Pass, false},
+
+		{"カレントディレクトリ", `docker run -v "$PWD":/w alpine sh`, Pass, false},
+		{"ルート以外のパス", "docker run -v /tmp/x:/w alpine sh", Pass, false},
+		{"コンテナ側だけがルート直下", "docker run --mount type=bind,src=/tmp/x,dst=/ alpine sh", Pass, false},
+		{"名前付き volume", "docker run -v data:/data alpine sh", Pass, false},
+		{"コロンの無い -v", "docker run -v /data alpine sh", Pass, false},
+		{"コンテナの引数の -v", "docker run --rm alpine grep -v /:/host /etc/hosts", Pass, false},
+		{"コンテナの引数の ls -lh", "docker run --rm alpine ls -lh /", Pass, false},
+		{"exec の引数の ls -lah", "docker exec c ls -lah /x", Pass, false},
+		{"run --help", "docker run --help", Pass, false},
+		{"run -v --help", "docker run -v /:/host --help", Pass, false},
+		{"ps --help", "docker ps --help", Pass, false},
+		{"--help", "docker --help", Pass, false},
+		{"-h", "docker -h", Pass, false},
+		{"-v", "docker -v", Pass, false},
+		{"ps", "docker ps", Pass, false},
+		{"build", "docker build -t x .", Pass, false},
+		{"引数無し", "docker", Pass, false},
+	})
+}
+
 func TestEvaluateKubectl(t *testing.T) {
 	runEvalCases(t, []evalCase{
 		// 書き込み操作 (トップレベルの verb)
@@ -1468,6 +1600,9 @@ func TestEvaluateReasonNamesCommand(t *testing.T) {
 		want string
 	}{
 		{"gcloud auth login", "gcloud の危険な操作 (認証・設定変更・リソース書き込み) をブロックしました"},
+		{"terraform destroy -auto-approve", "terraform の全リソースの破棄 (destroy・apply -destroy) をブロックしました"},
+		{"gsutil rm -r gs://bucket", "gsutil の削除 (オブジェクトの rm・バケットの rb) をブロックしました"},
+		{"docker run -v /:/host alpine sh", "docker でホストのルート / を bind mount する形をブロックしました。コンテナに要るディレクトリだけを mount してください"},
 		{"databricks configure --host https://example.com", "databricks の危険な操作 (認証・設定変更・ワークスペース書き込み) をブロックしました"},
 		{"pup auth logout", "pup の認証まわりの操作 (auth の login/logout/refresh/token・API key/application key/AuthN mapping の書き込み・--trust-site) をブロックしました"},
 		{"pup monitors delete 12345", "read と確認できない pup の操作です (Datadog リソースの作成・更新・削除を含みうるため確認します)"},

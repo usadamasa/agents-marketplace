@@ -113,12 +113,18 @@ func (c *Cmdline) viewAt(i int) *View {
 	if v, ok := c.views[i]; ok {
 		return v
 	}
-	fs := newFlagSet(c.Args[i], c.specFor(c.Args[i]))
-	fs.ParseErrorsAllowlist.UnknownFlags = true
-	err := fs.Parse(c.Args[i+1:])
-	v := &View{FS: fs, Pos: fs.Args(), OK: err == nil}
+	v := Parse(c.Args[i+1:], c.specFor(c.Args[i]))
 	c.views[i] = v
 	return v
+}
+
+// Parse は未宣言のフラグを読み飛ばして解析する。サブコマンドが tool と別のフラグを持つ CLI で、
+// サブコマンドの後ろを読み直すのに使う。
+func Parse(args []string, spec FlagSpec) *View {
+	fs := newFlagSet("args", spec)
+	fs.ParseErrorsAllowlist.UnknownFlags = true
+	err := fs.Parse(args)
+	return &View{FS: fs, Pos: fs.Args(), OK: err == nil}
 }
 
 // HeadView は Args[0] の tool の解析結果を返す。解析に失敗したら nil。

@@ -148,6 +148,37 @@ func TestRun(t *testing.T) {
 			name: "chain 後方の対象外サブコマンドは通過",
 			in:   `{"tool_name":"Bash","tool_input":{"command":"git status && gcloud version"}}`,
 		},
+		{
+			name:         "terraform destroy",
+			in:           `{"tool_name":"Bash","tool_input":{"command":"terraform destroy -auto-approve"}}`,
+			wantContains: []string{`"permissionDecision":"deny"`, "terraform の全リソースの破棄"},
+		},
+		{
+			name: "terraform plan は通過",
+			in:   `{"tool_name":"Bash","tool_input":{"command":"terraform plan"}}`,
+		},
+		{
+			name:         "gsutil rm",
+			in:           `{"tool_name":"Bash","tool_input":{"command":"gsutil rm -r gs://bucket"}}`,
+			wantContains: []string{`"permissionDecision":"deny"`, "gsutil の削除"},
+		},
+		{
+			name: "gsutil ls は通過",
+			in:   `{"tool_name":"Bash","tool_input":{"command":"gsutil ls"}}`,
+		},
+		{
+			name:         "docker のホストのルートの mount",
+			in:           `{"tool_name":"Bash","tool_input":{"command":"docker run -v /:/host alpine sh"}}`,
+			wantContains: []string{`"permissionDecision":"deny"`, "docker でホストのルート"},
+		},
+		{
+			name: "docker のカレントディレクトリの mount は通過",
+			in:   `{"tool_name":"Bash","tool_input":{"command":"docker run -v \"$PWD\":/w alpine sh"}}`,
+		},
+		{
+			name: "docker ps は通過",
+			in:   `{"tool_name":"Bash","tool_input":{"command":"docker ps"}}`,
+		},
 		// direnv / aqua の迂回は、excludedCommands の照合外れより具体的な文言で止める
 		{
 			name:         "direnv exec は skill へ誘導して deny",

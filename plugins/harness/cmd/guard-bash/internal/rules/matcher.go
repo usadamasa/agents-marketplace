@@ -43,11 +43,26 @@ func specFor(tool string) argrule.FlagSpec { return specs[tool] }
 // isHelp は help フラグを持つか。--help は位置を問わないが、-h は gh auth の
 // --hostname 短縮形でもあるため、末尾のトークンのときだけ help とみなす。
 // ps は help とみなさない。-h はヘッダーを繰り返すだけのフラグで、--help は値の位置にも置ける。
+// docker run のイメージより後ろの -h と --help はコンテナの引数で、docker はコンテナを起動する。
+// gsutil の -h は値を取る header で、help になるのは --help だけ。
 func isHelp(args []string) bool {
 	if slices.Contains(psNames, args[0]) {
 		return false
 	}
-	return slices.Contains(args, "--help") || args[len(args)-1] == "-h"
+	cl := argrule.NewCmdline(args, specFor)
+	if !slices.Contains(args, "--help") && (args[len(args)-1] != "-h" || gsutilDeletes(cl)) {
+		return false
+	}
+	return !dockerMountsHostRoot(cl)
+}
+
+// skipExpansions は、サブコマンドの手前に並ぶ展開だけの引数 (空文字) を飛ばす。
+// 展開は `--context="$CTX"` のようなフラグかもしれないので、サブコマンドと決めずに後ろを読み直す。
+func skipExpansions(pos []string, spec argrule.FlagSpec) []string {
+	for len(pos) > 0 && pos[0] == "" {
+		pos = argrule.Parse(pos[1:], spec).Pos
+	}
+	return pos
 }
 
 // Evaluate は簡単コマンド 1 つの argv を判定する。
@@ -162,6 +177,10 @@ func selectGroups(args []string) []*argrule.Group {
 	}
 	var out []*argrule.Group
 	for _, g := range all {
+		// docker の引数に現れる CLI はコンテナの中で動く。
+		if head == "docker" && g.Tool != head {
+			continue
+		}
 		if slices.Contains(args, g.Tool) {
 			out = append(out, g)
 		}
