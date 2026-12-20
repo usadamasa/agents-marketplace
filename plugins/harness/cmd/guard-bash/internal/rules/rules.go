@@ -16,6 +16,9 @@ import (
 // deny/ask を評価しない (例外の追加は各 group の allow に足す)。
 var all = []*argrule.Group{
 	gcloudRules,
+	gsutilRules,
+	terraformRules,
+	dockerRules,
 	kubectlRules,
 	databricksRules,
 	pup.Rules,
