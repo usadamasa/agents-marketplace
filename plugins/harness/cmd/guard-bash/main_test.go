@@ -151,7 +151,7 @@ func TestRun(t *testing.T) {
 		{
 			name:         "terraform destroy",
 			in:           `{"tool_name":"Bash","tool_input":{"command":"terraform destroy -auto-approve"}}`,
-			wantContains: []string{`"permissionDecision":"deny"`, "terraform の全リソースの破棄"},
+			wantContains: []string{`"permissionDecision":"deny"`, "terraform の破棄と削除"},
 		},
 		{
 			name: "terraform plan は通過",
