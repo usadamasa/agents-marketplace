@@ -296,7 +296,8 @@ peco-gcop() {
 }
 ```
 
-**命名規則**:
+命名規則:
+
 - プライベート関数は `_` プレフィックス
 - コア関数は stdout に結果を出力
 - UI 関数は zle/BUFFER を操作
@@ -348,18 +349,20 @@ trap "rm -f '$tmp_file'" EXIT
 
 ### テストがロードできない
 
-**症状**: `load` が失敗する
+症状: `load` が失敗する
 
-**解決**:
+解決:
+
 - ファイルパスを確認
 - `.sh` のファイルは拡張子まで書く: `load 'helpers/mock.sh'`。`load` が補う拡張子は `.bash` なので、
   `load 'helpers/mock'` は `helpers/mock.bash` と `helpers/mock` を探し、`helpers/mock.sh` を見つけない
 
 ### command not found: bindkey
 
-**症状**: テスト対象の読み込みで失敗
+症状: テスト対象の読み込みで失敗
 
-**解決**:
+解決:
+
 1. `helpers/zle-mock.sh` を作成
 2. テスト対象より先に読み込む
 
@@ -373,11 +376,11 @@ setup() {
 
 ### グローバル変数が変更されない
 
-**症状**: `run` 後に変数が期待値と異なる
+症状: `run` 後に変数が期待値と異なる
 
-**原因**: `run` はサブシェルで実行される
+原因: `run` はサブシェルで実行される
 
-**解決**: 変数変更を確認する場合は直接実行
+解決: 変数変更を確認する場合は直接実行
 
 ```bash
 BUFFER=""
@@ -387,11 +390,11 @@ my_function
 
 ### trap: undefined signal: RETURN
 
-**症状**: テスト実行時にエラー
+症状: テスト実行時にエラー
 
-**原因**: `RETURN` は zsh 専用
+原因: `RETURN` は zsh 専用
 
-**解決**: `EXIT` に変更
+解決: `EXIT` に変更
 
 ```bash
 trap "cleanup" EXIT
