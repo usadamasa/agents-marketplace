@@ -46,11 +46,39 @@ func gsutilDeletes(cl *argrule.Cmdline) bool {
 	})
 }
 
+// gsutilRsyncFlags は rsync のオプション (rsync.py の supported_sub_args と同じ)。長い形は無い。
+// getopt は最初の位置引数で解析を止める。
+func gsutilRsyncFlags(fs *pflag.FlagSet) {
+	fs.SetInterspersed(false)
+	for _, c := range []string{"a", "j", "x", "y"} {
+		fs.StringArrayP(c, c, nil, "")
+	}
+	for _, c := range []string{"C", "J", "P", "R", "U", "c", "d", "e", "i", "n", "p", "r", "u"} {
+		fs.BoolP(c, c, false, "")
+	}
+}
+
+// gsutilRsyncDeletes は同期元に無いものを同期先から消す形か。-n を付けると消す対象の表示だけになる。
+func gsutilRsyncDeletes(cl *argrule.Cmdline) bool {
+	return argrule.AnyView(cl, "gsutil", func(v *argrule.View) bool {
+		pos := skipExpansions(v.Pos, gsutilFlags)
+		if len(pos) == 0 || pos[0] != "rsync" {
+			return false
+		}
+		fs := argrule.Parse(pos[1:], gsutilRsyncFlags).FS
+		return fs.Changed("d") && !fs.Changed("n")
+	})
+}
+
 var gsutilRules = &argrule.Group{
 	Tool:  "gsutil",
 	Flags: gsutilFlags,
 	Deny: []argrule.Rule{
 		argrule.Check{Desc: "gsutil {" + strings.Join(gsutilDeleteCommands, ", ") + "}", Fn: gsutilDeletes},
+		argrule.Hinted{
+			Rule: argrule.Check{Desc: "gsutil rsync -d (-n を除く)", Fn: gsutilRsyncDeletes},
+			Hint: "-n を URL の前に付けた形 (dry run) は通ります",
+		},
 	},
-	DenyReason: "gsutil の削除 (オブジェクトの rm・バケットの rb) をブロックしました",
+	DenyReason: "gsutil の削除 (オブジェクトの rm・バケットの rb・rsync -d) をブロックしました",
 }

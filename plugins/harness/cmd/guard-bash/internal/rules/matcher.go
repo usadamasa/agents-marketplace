@@ -50,7 +50,7 @@ func isHelp(args []string) bool {
 		return false
 	}
 	cl := argrule.NewCmdline(args, specFor)
-	if !slices.Contains(args, "--help") && (args[len(args)-1] != "-h" || gsutilDeletes(cl)) {
+	if !slices.Contains(args, "--help") && (args[len(args)-1] != "-h" || gsutilDeletes(cl) || gsutilRsyncDeletes(cl)) {
 		return false
 	}
 	return !dockerMountsHostRoot(cl)
