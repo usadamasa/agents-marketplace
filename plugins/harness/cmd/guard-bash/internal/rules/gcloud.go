@@ -1,6 +1,8 @@
 package rules
 
 import (
+	"slices"
+
 	"github.com/spf13/pflag"
 
 	"github.com/usadamasa/agents-marketplace/plugins/harness/cmd/guard-bash/internal/argrule"
@@ -19,6 +21,22 @@ func gcloudFlags(fs *pflag.FlagSet) {
 	fs.Bool("log-http", false, "")
 	fs.Bool("user-output-enabled", false, "")
 	fs.Bool("no-user-output-enabled", false, "")
+}
+
+// gcloudPAMGrantCreate は PAM の grant 申請。GA・alpha・beta のどれでも同じ申請になる。
+var gcloudPAMGrantCreate = []argrule.Rule{
+	argrule.CmdAt{Tool: "gcloud", Path: []string{"pam", "grants"}, Exact: true, Verbs: []string{"create"}},
+	argrule.CmdAt{Tool: "gcloud", Path: []string{"alpha|beta", "pam", "grants"}, Exact: true, Verbs: []string{"create"}},
+}
+
+// gcloudOutsidePAMGrantCreate は、書き込みの deny を PAM の grant 申請から外す条件。
+// argv に gcloud が 2 つ以上あると (`find -exec gcloud ... \; -exec gcloud ...`)、
+// どの gcloud が申請なのかを分けられないので deny に残す。
+func gcloudOutsidePAMGrantCreate(cl *argrule.Cmdline) bool {
+	if _, ok := argrule.FirstMatch(gcloudPAMGrantCreate, cl); !ok {
+		return true
+	}
+	return slices.Index(cl.Args[slices.Index(cl.Args, "gcloud")+1:], "gcloud") >= 0
 }
 
 var gcloudRules = &argrule.Group{
@@ -51,7 +69,8 @@ var gcloudRules = &argrule.Group{
 		}},
 		// 書き込み操作 (create / add / update / delete 等)。
 		// read 系 (list, get, describe, show, logs, events, info, version, help) のみ通過させる。
-		argrule.CmdAt{Tool: "gcloud", Nouns: argrule.NounLoose, Verbs: []string{
+		// PAM の grant 申請は Ask が受け止める。
+		argrule.When{Cond: gcloudOutsidePAMGrantCreate, Note: "PAM の grant 申請を除く", Rule: argrule.CmdAt{Tool: "gcloud", Nouns: argrule.NounLoose, Verbs: []string{
 			"add",
 			"create",
 			"delete",
@@ -69,12 +88,14 @@ var gcloudRules = &argrule.Group{
 			"start",
 			"stop",
 			"update",
-		}},
+		}}},
 		argrule.CmdAt{Tool: "gcloud", Path: []string{"storage"}, Verbs: []string{
 			"cp",
 			"mv",
 			"rm",
 		}},
 	},
+	Ask:        gcloudPAMGrantCreate,
 	DenyReason: "gcloud の危険な操作 (認証・設定変更・リソース書き込み) をブロックしました",
+	AskReason:  "gcloud の PAM の grant 申請です。権限昇格の申請になるため、コマンド全文を確かめてから実行してよいか確認してください",
 }

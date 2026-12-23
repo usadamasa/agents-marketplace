@@ -150,6 +150,28 @@ func TestEvaluateGcloud(t *testing.T) {
 		{"logging read", "gcloud logging read 'severity>=ERROR' --limit 10", Pass, false},
 		{"storage ls", "gcloud storage ls gs://my-bucket", Pass, false},
 		{"version", "gcloud version", Pass, false},
+
+		// PAM の grant 申請
+		{"beta pam grants create", "gcloud beta pam grants create --entitlement=e --requested-duration=3600s --justification=x --location=global --project=p", Ask, false},
+		{"pam grants create", "gcloud pam grants create --entitlement=e --location=global --project=p", Ask, false},
+		{"alpha pam grants create", "gcloud alpha pam grants create --entitlement=e --location=global --project=p", Ask, false},
+		{"verb の後ろのフラグを並べ替えた grants create", "gcloud beta pam grants create --project=p --location=global --entitlement=e", Ask, false},
+		{"verb の手前に値を取る global flag", "gcloud --project=p beta pam grants create --entitlement=e --location=global", Ask, false},
+		{"verb の手前に -q", "gcloud -q pam grants create --entitlement=e --location=global --project=p", Ask, false},
+		{"op run で包んだ grants create", "op run -- gcloud beta pam grants create --entitlement=e --location=global --project=p", Ask, false},
+		{"pam entitlements search", "gcloud beta pam entitlements search --caller-access-type=grant-requester --location=global --project=p", Pass, false},
+		{"pam entitlements describe", "gcloud beta pam entitlements describe e --location=global --project=p", Pass, false},
+		{"pam grants search", "gcloud beta pam grants search --entitlement=e --caller-relationship=had-created --location=global --project=p", Pass, false},
+		{"pam grants describe", "gcloud beta pam grants describe g --entitlement=e --location=global --project=p", Pass, false},
+		{"pam grants list", "gcloud beta pam grants list --entitlement=e --location=global --project=p", Pass, false},
+		{"pam grants withdraw", "gcloud beta pam grants withdraw g --entitlement=e --location=global --project=p", Pass, false},
+		// grant 申請の外の create は deny のまま
+		{"pam entitlements create", "gcloud beta pam entitlements create e --location=global --project=p", Deny, false},
+		{"grants create の前方一致の別 verb", "gcloud beta pam grants create-foo --project=p", Deny, false},
+		{"pam の外の noun の grants create", "gcloud beta iam pam grants create", Deny, false},
+		// 未宣言の値なしフラグが pam を値として食うと、申請の形に当たらず deny に倒れる
+		{"verb の手前に未宣言の値なしフラグ", "gcloud beta --dry-run pam grants create --entitlement=e", Deny, false},
+		{"find -exec で申請と削除を並べる", `find . -exec gcloud pam grants create --entitlement=e \; -exec gcloud sql instances delete db \;`, Deny, false},
 	})
 }
 
