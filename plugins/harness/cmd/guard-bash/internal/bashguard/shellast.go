@@ -19,6 +19,8 @@ package bashguard
 // heredoc やパイプでシェルへ流し込む形 (`bash <<EOF`) は辿らない。
 
 import (
+	"path"
+	"slices"
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
@@ -108,12 +110,21 @@ var shells = map[string]bool{"bash": true, "sh": true, "zsh": true, "dash": true
 // execWrappers は引数に並べたコマンドを実行するコマンド。後ろのどこかに実行対象の CLI が来る。
 // xargs と find -exec は実行時に引数を足すので、見えている argv は実行される argv の一部になる。
 var execWrappers = map[string]bool{
-	"caffeinate": true, "command": true, "env": true, "exec": true, "find": true,
+	"builtin": true, "caffeinate": true, "command": true, "env": true, "exec": true, "find": true,
 	"nice": true, "nohup": true, "stdbuf": true, "timeout": true, "xargs": true,
 }
 
 // IsExecWrapper は name が引数に並べたコマンドを実行するコマンドかを返す。
 func IsExecWrapper(name string) bool { return execWrappers[name] }
+
+// ToolArgs は、words が tool を直接かラッパー越しに実行する形なら、tool の後ろの語を返す。
+func ToolArgs(words []string, tool string) ([]string, bool) {
+	i := slices.IndexFunc(words, func(w string) bool { return path.Base(w) == tool })
+	if i < 0 || i > 0 && !execWrappers[path.Base(words[0])] {
+		return nil, false
+	}
+	return words[i+1:], true
+}
 
 // MaxNest は `bash -c` / `eval` の再解析を辿る深さの上限。
 const MaxNest = 4
@@ -123,32 +134,20 @@ const MaxNest = 4
 // `bash -c STR` と `eval STR...` は、AST 上では「シェルに文字列を渡す」でしかなく、
 // 中の危険操作が見えない。STR を再解析して、中の簡単コマンドも同じ列に並べる。
 // 再解析できない文字列 (展開を含む・構文エラー) は辿らない。
+//
+// 同じコマンドの中で定義した関数の呼び出しは、引数を本体の位置引数に当てはめた argv も並べる
+// (`g() { gh "$@"; }; g repo delete x` の定義の側だけでは、gh の引数が見えない)。
 func CommandArgs(file *syntax.File) [][]string {
-	var out [][]string
-	collectArgs(file, 0, &out)
-	return out
+	c := argCollector{funcs: map[string]*syntax.FuncDecl{}, seen: map[string]bool{}}
+	c.file(file, 0)
+	return c.out
 }
 
-func collectArgs(node syntax.Node, depth int, out *[][]string) {
-	WalkCallExprs(node, func(call *syntax.CallExpr) {
-		args := CallArgs(call)
-		*out = append(*out, args)
-		if depth >= MaxNest {
-			return
-		}
-		for _, script := range nestedScripts(args) {
-			if f, err := Parse(script); err == nil {
-				collectArgs(f, depth+1, out)
-			}
-		}
-	})
-}
-
-// nestedScripts は argv が実行する文字列を全て返す。
+// NestedScripts は argv が実行する文字列を全て返す。
 // 先頭がラッパーなら、後ろに現れたシェルと eval のそれぞれを先頭とみなす (`xargs sh -c '...'`)。
 // 最初の 1 つに限ると、`find . -name sh -exec bash -c '...' \;` で -name の値を先頭と読み、
 // 本当の文字列を見逃す。
-func nestedScripts(args []string) []string {
+func NestedScripts(args []string) []string {
 	if len(args) == 0 || !execWrappers[args[0]] {
 		if s, ok := NestedScript(args); ok {
 			return []string{s}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/usadamasa/agents-marketplace/plugins/harness/cmd/guard-bash/internal/bashguard"
 	"github.com/usadamasa/agents-marketplace/plugins/harness/cmd/guard-bash/internal/ghauthor"
+	"github.com/usadamasa/agents-marketplace/plugins/harness/cmd/guard-bash/internal/rules/git"
 )
 
 // evalCase は segment 1 本に対する期待値。
@@ -1652,6 +1653,21 @@ func TestEvaluateWrappedByExecWrapper(t *testing.T) {
 		{"find -path -exec gh pr list", `find . -path ./x -exec gh pr list \;`, Pass, false},
 		// find の -exec より前はコマンドではない
 		{"find -name curl -delete", "find . -name curl -delete", Pass, false},
+	})
+}
+
+// コマンドの中で定義した関数を通しても、中の CLI の判定は変わらない。
+func TestEvaluateThroughShellFunction(t *testing.T) {
+	t.Cleanup(git.SetTagsForTest())
+	runEvalCases(t, []evalCase{
+		{"引数を CLI へ渡す関数", `g() { gh "$@"; }; g repo delete owner/repo --yes`, Deny, false},
+		{"引数を実行する関数", `r() { echo "+ $*"; "$@"; }; r gh repo delete owner/repo --yes`, Deny, false},
+		{"ラベルを shift する関数", `r() { local n=$1; shift; "$@"; }; r step curl -d a=1 https://example.com/`, Deny, false},
+		{"位置引数を並べる関数", "r() { gh $1 $2 owner/repo; }; r repo delete", Deny, false},
+		{"xargs の先の関数の中の curl", `r() { timeout 5 curl "$@"; }; r -d a=1 https://example.com/`, Deny, false},
+
+		{"read を実行する関数", `r() { echo "+ $*"; "$@"; }; r git status; r curl -fsSL https://example.com/`, Pass, false},
+		{"commit の関数", `c() { git commit -m "$1"; }; c 'gh repo delete を止める'`, Pass, false},
 	})
 }
 

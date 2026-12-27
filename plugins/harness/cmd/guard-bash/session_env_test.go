@@ -61,6 +61,23 @@ func TestRunSessionEnvStopsLookup(t *testing.T) {
 		{name: "GH_REPO", envFile: direnvExport + `export GH_REPO=$'owner/other-repo';`, command: "gh pr merge 11 --merge"},
 		{name: "GH_HOST", envFile: "export GH_HOST=ghe.example.com\n", command: "gh pr merge 11 --merge"},
 		{name: "export の無い代入", envFile: "GH_REPO=owner/other-repo\n", command: "gh pr merge 11 --merge"},
+		{name: "1 つの export の 2 つ目", envFile: "export A=1 GH_REPO=owner/other-repo\n", command: "gh pr merge 11 --merge"},
+		{name: "declare -x", envFile: "declare -x GH_REPO=owner/other-repo\n", command: "gh pr merge 11 --merge"},
+		{name: "&& の後ろの export", envFile: "true && export GH_REPO=owner/other-repo\n", command: "gh pr merge 11 --merge"},
+		{name: "if の中の export", envFile: "if true; then export GIT_DIR=/elsewhere/.git; fi\n", command: "git push"},
+		{name: "値の無い export", envFile: "read GH_REPO <x; export GH_REPO\n", command: "gh pr merge 11 --merge"},
+		{name: "eval の文字列の中", envFile: "eval 'export GH_REPO=owner/other-repo'\n", command: "gh pr merge 11 --merge"},
+		{name: "中身の分からない eval", envFile: `eval "$(some-tool env)"` + "\n", command: "gh pr merge 11 --merge"},
+		{name: "source", envFile: "source ./other.sh\n", command: "gh pr merge 11 --merge"},
+		{name: ". での読み込み", envFile: ". ./other.sh\n", command: "git push"},
+		{name: "読めない構文", envFile: "export A=(\n", command: "gh pr merge 11 --merge"},
+		// toolchain plugin の direnv-env.sh が書く形
+		{
+			name: "direnv の export と PATH の付け直し",
+			envFile: "__direnv_env_bash_path=$PATH\n" + direnvExport + "\n__direnv_env_rest=$__direnv_env_bash_path:\n" +
+				"while [ -n \"$__direnv_env_rest\" ]; do\n  __direnv_env_rest=${__direnv_env_rest#*:}\ndone\nexport PATH\nunset __direnv_env_rest\n",
+			command: "gh pr merge 11 --merge", wantPass: true,
+		},
 		// 値の中に名前が現れるだけでは止めない
 		{name: "値の中の名前", envFile: `export NOTE=$'set GH_REPO later';`, command: "gh pr merge 11 --merge", wantPass: true},
 		{name: "unset", envFile: "unset GH_REPO;", command: "gh pr merge 11 --merge", wantPass: true},
