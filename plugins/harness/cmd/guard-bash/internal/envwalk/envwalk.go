@@ -3,6 +3,7 @@
 package envwalk
 
 import (
+	"slices"
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
@@ -17,6 +18,9 @@ type Visitor struct {
 	Assign func(name, value string) *bashguard.Verdict
 	// Call は簡単コマンド 1 つ。head はコマンド語の字面 (クォートを含む)、args は bashguard.CallArgs。
 	Call func(head string, args []string) *bashguard.Verdict
+	// Words は簡単コマンド 1 つの語の字面。引用符とバックスラッシュを外し、展開は未評価のまま残す。
+	// args では展開を含む語が空文字になるので、`key=$value` の key を見る rule が使う。
+	Words func(words []string) *bashguard.Verdict
 }
 
 // Walk は AST 中の全ての代入と簡単コマンドを出現順に visitor へ渡し、最初に返った Verdict で止まる。
@@ -50,9 +54,13 @@ func walk(src string, node syntax.Node, v Visitor, depth int) *bashguard.Verdict
 			if depth >= bashguard.MaxNest {
 				return true
 			}
-			if script, ok := bashguard.NestedScript(bashguard.CallArgs(cmd)); ok {
-				if f, err := bashguard.Parse(script); err == nil {
-					verdict = walk(script, f, v, depth+1)
+			for _, script := range bashguard.NestedScripts(bashguard.CallArgs(cmd)) {
+				f, err := bashguard.Parse(script)
+				if err != nil {
+					continue
+				}
+				if verdict = walk(script, f, v, depth+1); verdict != nil {
+					return false
 				}
 			}
 		}
@@ -60,6 +68,9 @@ func walk(src string, node syntax.Node, v Visitor, depth int) *bashguard.Verdict
 	})
 	return verdict
 }
+
+// quoteStripper は語の字面から引用符とエスケープの字を除く。
+var quoteStripper = strings.NewReplacer(`"`, "", `'`, "", `\`, "")
 
 func (v Visitor) visitCall(src string, call *syntax.CallExpr) *bashguard.Verdict {
 	for _, as := range call.Assigns {
@@ -71,9 +82,9 @@ func (v Visitor) visitCall(src string, call *syntax.CallExpr) *bashguard.Verdict
 		return nil
 	}
 	args := bashguard.CallArgs(call)
-	if args[0] == "env" {
+	if i := slices.Index(args, "env"); i == 0 || i > 0 && bashguard.IsExecWrapper(args[0]) {
 		// `env A=b cmd` は引数に代入の字面を持つ。
-		for _, arg := range call.Args[1:] {
+		for _, arg := range call.Args[i+1:] {
 			name, value, ok := strings.Cut(bashguard.WordText(src, arg), "=")
 			if !ok {
 				continue
@@ -81,6 +92,15 @@ func (v Visitor) visitCall(src string, call *syntax.CallExpr) *bashguard.Verdict
 			if r := v.assign(strings.Trim(name, `"'`), value); r != nil {
 				return r
 			}
+		}
+	}
+	if v.Words != nil {
+		words := make([]string, len(call.Args))
+		for i, w := range call.Args {
+			words[i] = quoteStripper.Replace(bashguard.WordText(src, w))
+		}
+		if r := v.Words(words); r != nil {
+			return r
 		}
 	}
 	return v.call(bashguard.WordText(src, call.Args[0]), args)

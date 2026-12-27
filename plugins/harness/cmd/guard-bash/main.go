@@ -35,6 +35,7 @@ import (
 	"github.com/usadamasa/agents-marketplace/plugins/harness/cmd/guard-bash/internal/ghauthor"
 	"github.com/usadamasa/agents-marketplace/plugins/harness/cmd/guard-bash/internal/rules"
 	"github.com/usadamasa/agents-marketplace/plugins/harness/cmd/guard-bash/internal/rules/envbypass"
+	"github.com/usadamasa/agents-marketplace/plugins/harness/cmd/guard-bash/internal/rules/git"
 	"github.com/usadamasa/agents-marketplace/plugins/harness/cmd/guard-bash/internal/rules/golang"
 	"github.com/usadamasa/agents-marketplace/plugins/harness/cmd/guard-bash/internal/rules/nix"
 	"github.com/usadamasa/agents-marketplace/plugins/harness/cmd/guard-bash/internal/rules/sandboxexcluded"
@@ -157,6 +158,17 @@ func evaluate(input *hookInput) *bashguard.Verdict {
 	ruled := checkRules(input, calls)
 	if ruled != nil && ruled.Decision == "deny" {
 		return ruled
+	}
+	if v := git.HooksPath(cmd, file); v != nil {
+		return v
+	}
+	if v := rules.CurlConfigDir(cmd, file); v != nil {
+		if v.Decision == "deny" {
+			return v
+		}
+		if ruled == nil {
+			ruled = v
+		}
 	}
 	if v := golang.ModuleTrust(file); v != nil {
 		return v

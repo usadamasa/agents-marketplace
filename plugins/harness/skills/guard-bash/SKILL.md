@@ -72,6 +72,16 @@ opt-in なしで通す `gh pr ready` では、gh の側でも両方を見る。
 env ファイル (`CLAUDE_ENV_FILE`) が別のファイルやコマンドの出力を読み込む (`source`、`eval "$(...)"`) か、
 構文として読めないときも、何が載るか決まらないので同じ扱いになる。
 
+### 設定の置き場を差し替える形
+
+git の hook を飛ばす形と、引数に現れないオプションを curl へ足せる形も止める。この判定は `-rules-doc` の一覧に無い。
+
+| 止まる書き方 | 判定 | 通る書き方 |
+| ---- | ---- | ---- |
+| `core.hooksPath` を `git -c`、`--config-env`、`GIT_CONFIG_KEY_<n>`、`GIT_CONFIG_PARAMETERS`、`git config` で差し替える | deny | 差し替えを外し、hook が落ちる原因を直す |
+| `CURL_HOME` を代入する | deny | 要るオプションを curl の引数に書く |
+| `HOME` か `XDG_CONFIG_HOME` を代入したコマンドの中で curl を実行する | ask | curl を別のコマンドに分ける |
+
 ### 作成者と添付で決まる判定
 
 | 書き込み | 判定 |
