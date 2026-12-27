@@ -2,48 +2,50 @@ package main
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
 // extractScanTargets はコマンド文字列からファイルシステムスキャン対象パスを抽出する。
 // ガード対象コマンド: find, du, tree, ls -R
 // 戻り値: チェック対象パスのスライス (スキャンコマンドなしなら nil → 通過)
+//
+// 構文木と字面の両方を読む。字面の走査は、構文として読めない文字列と、
+// シェルへ流し込む heredoc の中身のように、構文木では引数にならない文字列を拾う。
 func extractScanTargets(command string, home string) []string {
-	if command == "" {
-		return nil
+	commands := syntaxCommands(command, 0)
+	for _, seg := range splitCommands(command) {
+		commands = append(commands, tokenize(strings.TrimSpace(seg)))
 	}
 
-	segments := splitCommands(command)
 	var targets []string
-
-	for _, seg := range segments {
-		tokens := tokenize(strings.TrimSpace(seg))
-		if len(tokens) == 0 {
-			continue
-		}
-
-		// 先頭トークンからコマンド名を取得 (パス付きの場合はベース名)
-		cmd := filepath.Base(tokens[0])
-
-		switch cmd {
-		case "find":
-			paths := parseFindPaths(tokens, home)
-			targets = append(targets, paths...)
-		case "du", "tree":
-			paths := parseGenericPaths(tokens, home)
-			targets = append(targets, paths...)
-		case "ls":
-			if hasRecursiveFlag(tokens) {
-				paths := parseGenericPaths(tokens, home)
-				targets = append(targets, paths...)
+	for _, args := range commands {
+		for _, p := range scanPaths(args, home) {
+			if !slices.Contains(targets, p) {
+				targets = append(targets, p)
 			}
 		}
 	}
+	return targets
+}
 
-	if len(targets) == 0 {
+// scanPaths は 1 つのコマンドの引数からスキャン対象パスを返す。スキャンコマンドでなければ nil。
+func scanPaths(args []string, home string) []string {
+	if len(args) == 0 {
 		return nil
 	}
-	return targets
+	// パス付きのコマンド名はベース名で比べる
+	switch filepath.Base(args[0]) {
+	case "find":
+		return parseFindPaths(args, home)
+	case "du", "tree":
+		return parseGenericPaths(args, home)
+	case "ls":
+		if hasRecursiveFlag(args) {
+			return parseGenericPaths(args, home)
+		}
+	}
+	return nil
 }
 
 // splitCommands は &&, ||, ;, | で分割して個別コマンドセグメントを返す。
@@ -179,8 +181,7 @@ func parseFindPaths(tokens []string, home string) []string {
 	}
 
 	var paths []string
-	// tokens[0] は "find" なので tokens[1] から開始
-	for _, tok := range tokens[1:] {
+	for _, tok := range skipFindGlobalOptions(tokens[1:]) {
 		// リダイレクト (2>/dev/null 等) はスキップ
 		if isRedirect(tok) {
 			continue
@@ -196,6 +197,21 @@ func parseFindPaths(tokens []string, home string) []string {
 		return nil
 	}
 	return paths
+}
+
+// skipFindGlobalOptions は、find がパスより前に取るオプション (-H -L -P -O<level> -D <opts>) を飛ばす。
+func skipFindGlobalOptions(args []string) []string {
+	for len(args) > 0 {
+		switch a := args[0]; {
+		case a == "-D" && len(args) > 1:
+			args = args[2:]
+		case a == "-H", a == "-L", a == "-P", strings.HasPrefix(a, "-O"):
+			args = args[1:]
+		default:
+			return args
+		}
+	}
+	return nil
 }
 
 // parseGenericPaths は du/tree/ls のようなコマンドからパス引数を抽出する。
