@@ -9,8 +9,9 @@ import (
 // PerCommand は簡単コマンドごとの guard を出現順に当てる。通過なら nil。
 // deny があれば最初の deny、無ければ最初の ask を返す (ask で打ち切ると後ろの deny を見落とす)。
 //
+// cwd はコマンドが動き始めるディレクトリ。空ならプロセスの cwd で判定する。
 // chain の途中の cd は、以降のコマンドが動くリポジトリを変える。ネストしたクローンでは
-// プロセスの cwd と実際に操作されるリポジトリが食い違うため、cd を追跡して渡す。
+// cwd と実際に操作されるリポジトリが食い違うため、commit の判定には cd を追跡して渡す。
 func PerCommand(file *syntax.File, cwd string) *Verdict {
 	targetDir := cwd
 	scopes := cdScopeRanges(file)
@@ -25,7 +26,7 @@ func PerCommand(file *syntax.File, cwd string) *Verdict {
 		for _, check := range []func(*syntax.CallExpr) *Verdict{
 			gitConfig,
 			func(c *syntax.CallExpr) *Verdict { return gitCommitMain(c, targetDir) },
-			worktreeBranch,
+			func(c *syntax.CallExpr) *Verdict { return worktreeBranch(c, cwd) },
 		} {
 			v := check(call)
 			switch {

@@ -94,7 +94,7 @@ var gitBranchReadFlags = map[string]bool{
 }
 
 // worktreeBranch は worktree 内でのブランチ操作を deny し、gh stack は ask にする。
-func worktreeBranch(call *syntax.CallExpr) *Verdict {
+func worktreeBranch(call *syntax.CallExpr, cwd string) *Verdict {
 	args, sub := branchOperation(call)
 	if args == nil || hasHelpFlag(args) {
 		return nil
@@ -109,7 +109,7 @@ func worktreeBranch(call *syntax.CallExpr) *Verdict {
 			}
 		}
 	}
-	if !inLinkedWorktree() {
+	if !inLinkedWorktree(cwd) {
 		return nil
 	}
 	// gh stack は既存ブランチを積むだけの使い方もあり、checkout を伴うかを引数から決められない。
@@ -139,10 +139,10 @@ func branchOperation(call *syntax.CallExpr) ([]string, string) {
 	return nil, ""
 }
 
-// inLinkedWorktree はプロセスの cwd が linked worktree の中か。
+// inLinkedWorktree はコマンドの cwd が linked worktree の中か。
 // 判定は cd の追跡結果ではなく cwd で行う。
-func inLinkedWorktree() bool {
-	out, err := exec.Command("git", "rev-parse", "--git-dir", "--git-common-dir").Output()
+func inLinkedWorktree(cwd string) bool {
+	out, err := exec.Command("git", "-C", cwd, "rev-parse", "--git-dir", "--git-common-dir").Output() // #nosec G204 -- cwd は PreToolUse 入力の cwd
 	if err != nil {
 		return false
 	}

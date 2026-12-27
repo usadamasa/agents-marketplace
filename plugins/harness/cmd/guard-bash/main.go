@@ -188,11 +188,8 @@ func evaluate(input *hookInput) *bashguard.Verdict {
 	if v := bashguard.InlineFileEdit(cmd, file); v != nil {
 		return v
 	}
-	cwd, err := os.Getwd()
-	if err != nil {
-		cwd = ""
-	}
-	if v := bashguard.PerCommand(file, cwd); v != nil {
+	// hook プロセスの cwd は、セッションが別のリポジトリへ移るとコマンドが動く場所と食い違う。
+	if v := bashguard.PerCommand(file, resolveWorkdir(input.Cwd)); v != nil {
 		return v
 	}
 	return ruled

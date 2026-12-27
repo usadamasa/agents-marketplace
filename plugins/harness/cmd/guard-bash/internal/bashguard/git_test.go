@@ -146,20 +146,24 @@ func TestWorktreeBranch(t *testing.T) {
 	main, linked := initRepoWithWorktree(t)
 	for _, tt := range tests {
 		t.Run(tt.name+"/通常リポジトリ", func(t *testing.T) {
-			t.Chdir(main)
-			assertDecision(t, evalCalls(t, tt.cmd, worktreeBranch), "")
+			assertDecision(t, PerCommand(parseForTest(t, tt.cmd), main), "")
 		})
 		t.Run(tt.name+"/linked worktree", func(t *testing.T) {
-			t.Chdir(linked)
-			assertDecision(t, evalCalls(t, tt.cmd, worktreeBranch), tt.inTree)
+			assertDecision(t, PerCommand(parseForTest(t, tt.cmd), linked), tt.inTree)
 		})
 	}
+}
+
+// worktree の中かは、cd の追跡結果ではなく cwd で決める。
+func TestWorktreeBranchIgnoresCd(t *testing.T) {
+	main, linked := initRepoWithWorktree(t)
+	assertDecision(t, PerCommand(parseForTest(t, "cd "+linked+" && git switch -c feature-xxx"), main), "")
+	assertDecision(t, PerCommand(parseForTest(t, "cd "+main+" && git switch -c feature-xxx"), linked), "deny")
 }
 
 // 前の簡単コマンドの ask で打ち切ると、後ろの deny を見落とす。
 func TestPerCommandPrefersDenyOverEarlierAsk(t *testing.T) {
 	_, linked := initRepoWithWorktree(t)
-	t.Chdir(linked)
 	got := PerCommand(parseForTest(t, `gh stack up && git config user.name "foo"`), linked)
 	assertDecision(t, got, "deny")
 }
@@ -172,9 +176,8 @@ func TestWorktreeBranchBareRepo(t *testing.T) {
 	work := filepath.Join(root, "main")
 	mustRun(t, bare, "git", "worktree", "add", "-b", "work", work)
 
-	t.Chdir(work)
-	assertVerdict(t, evalCalls(t, "git checkout -b feature-xxx", worktreeBranch), true)
-	assertVerdict(t, evalCalls(t, "git branch -d feature-xxx", worktreeBranch), false)
+	assertVerdict(t, PerCommand(parseForTest(t, "git checkout -b feature-xxx"), work), true)
+	assertVerdict(t, PerCommand(parseForTest(t, "git branch -d feature-xxx"), work), false)
 }
 
 // initRepo は指定ブランチで空のリポジトリを作り、そのパスを返す。
