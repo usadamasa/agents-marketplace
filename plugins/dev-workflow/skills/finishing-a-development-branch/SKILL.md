@@ -136,7 +136,10 @@ gh run list --commit <sha> --json databaseId,workflowName,status,conclusion,crea
    - `--auto` を使わない行では、CI が通るのを Draft のまま待ってから実行する。
    - Draft の間は CI の job を飛ばすリポジトリ (workflow に `draft` の条件か `ready_for_review` のトリガーがある) では、
      Draft のまま待っても CI の結果を得られない。1 回にまとめず、`gh pr ready` の後に CI が通るのを待ってからマージする。
-   - 解除だけが成功してマージが失敗したら、`gh pr view <num> --json state,isDraft` で状態を確かめて、失敗の文と一緒に報告する。
+   - `--auto` のマージが `is in clean status (enablePullRequestAutoMerge)` で失敗したら、`state` が `OPEN` のままなのを確かめ、
+     同じ `gh pr merge` を同じ `<sha>` で 1 回だけ実行し直す。解除の直後は gh の読む状態が遅れることがあり、
+     すぐマージできる PR に auto-merge を付けようとして拒まれる。
+   - それ以外の理由か、実行し直しても、解除だけが成功してマージが失敗したら、`gh pr view <num> --json state,isDraft` で状態を確かめて、失敗の文と一緒に報告する。
      Draft へ戻す操作と、別のマージ方法は試さない。
 
    `gh pr merge` には `--repo` を付ける。付けると gh は手元のブランチ削除 (マージ先への checkout と pull、
