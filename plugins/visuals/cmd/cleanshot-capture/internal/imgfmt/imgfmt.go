@@ -1,7 +1,7 @@
-// Package imgfmt は撮影物を --out の拡張子が指す形式で書き出す。
+// Package imgfmt は撮影物を --out の拡張子が指す形式で読み出す。
 //
-// 静止画は PNG と JPEG を相互に変換し、録画は変換せずにコピーする。撮り方
-// (screencapture / CleanShot) にも、出力先の検証にも依存しない。
+// 静止画は PNG と JPEG を相互に変換し、録画は変換しない。撮り方
+// (screencapture / CleanShot) にも、出力先への書き込みにも依存しない。
 package imgfmt
 
 import (
@@ -42,34 +42,34 @@ func ForPath(path string) (Format, error) {
 	}
 }
 
-// WriteAs は src の画像を dst の拡張子が指す形式で書き出す。
+// ReadAs は src の画像を dst の拡張子が指す形式で返す。dst には触らない。
 //
 // CleanShot が書き出す形式は本体の screenshotFormat 設定で決まり、URL scheme から
 // 指定できない。--out の拡張子を要求された形式とみなし、食い違うときだけ変換する。
 // 形式が一致していればバイト列をそのまま渡し、無駄な再エンコードをしない。
-func WriteAs(src, dst string) error {
+func ReadAs(src, dst string) ([]byte, error) {
 	want, err := ForPath(dst)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	data, err := os.ReadFile(src) // #nosec G304 -- src は CleanShot の履歴が返したパス
+	data, err := readSource(src)
 	if err != nil {
-		return fmt.Errorf("キャプチャファイルを読めません (%s): %w", src, err)
+		return nil, err
 	}
 	// 形式は拡張子ではなく中身で判定する。CleanShot は @2x.jpg のような名前を付けるが、
 	// 名前と実体が食い違っていても正しく変換できるようにするため。
 	img, decoded, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
-		return fmt.Errorf("キャプチャファイルを画像として読めません (%s): %w", src, err)
+		return nil, fmt.Errorf("キャプチャファイルを画像として読めません (%s): %w", src, err)
 	}
 	if decodedFormat(decoded) == want {
-		return writeOutput(dst, data)
+		return data, nil
 	}
 	var buf bytes.Buffer
 	if err := encodeImage(&buf, img, want); err != nil {
-		return err
+		return nil, err
 	}
-	return writeOutput(dst, buf.Bytes())
+	return buf.Bytes(), nil
 }
 
 // decodedFormat は image.Decode が返す形式名を Format へ写す。
@@ -108,39 +108,26 @@ func to8Bit(img image.Image) image.Image {
 	return rgba
 }
 
-// CopyRecording は録画ファイルを dst へコピーする。
+// ReadRecording は dst へ書く録画ファイルの中身を返す。dst には触らない。
 //
 // 静止画と違い mp4 と gif は相互に変換できない。どちらになるかは CleanShot の録画
 // ツール UI の設定で決まるため、--out の拡張子と食い違ったらエラーにする。撮り直しは
 // ユーザーの操作と時間を要するので、録画の実体がどこに残っているかを必ず伝える。
-func CopyRecording(src, dst string) error {
+func ReadRecording(src, dst string) ([]byte, error) {
 	if !strings.EqualFold(filepath.Ext(src), filepath.Ext(dst)) {
-		return fmt.Errorf(
+		return nil, fmt.Errorf(
 			"録画の形式を変換できません: CleanShot は %s を書き出しましたが --out は %s です。"+
 				"録画はこの場所に残っています: %s",
 			filepath.Ext(src), filepath.Ext(dst), src)
 	}
-	return copyFile(src, dst)
+	return readSource(src)
 }
 
-// copyFile は CleanShot が書いたファイルを出力先へ複製する。
-// 元ファイルは CleanShot の履歴として残るため移動ではなくコピーする。
-func copyFile(src, dst string) error {
+// readSource は CleanShot が書いたファイルを読む。
+func readSource(src string) ([]byte, error) {
 	data, err := os.ReadFile(src) // #nosec G304 -- src は CleanShot の履歴が返したパス
 	if err != nil {
-		return fmt.Errorf("キャプチャファイルを読めません (%s): %w", src, err)
+		return nil, fmt.Errorf("キャプチャファイルを読めません (%s): %w", src, err)
 	}
-	return writeOutput(dst, data)
-}
-
-// writeOutput は data を dst へ書き出す。途中のディレクトリは作る。
-func writeOutput(dst string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
-		return fmt.Errorf("出力先ディレクトリを作れません: %w", err)
-	}
-	// #nosec G703 G306 -- dst は呼び出し側が作業ディレクトリ配下に限定済み
-	if err := os.WriteFile(dst, data, 0o600); err != nil {
-		return fmt.Errorf("出力先へ書き込めません (%s): %w", dst, err)
-	}
-	return nil
+	return data, nil
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"image"
@@ -18,30 +19,33 @@ import (
 // screencaptureBin は macOS 標準のキャプチャコマンド。PATH 探索を避けて絶対パスで起動する。
 const screencaptureBin = "/usr/sbin/screencapture"
 
-// captureWindowImage は対象ウィンドウを dst へ書き出す。
+// captureWindowImage は対象ウィンドウを撮り、format の画像を返す。
+//
+// screencapture は出力先をパスでしか受け取らず、開いた作業ディレクトリへは書かせられない。
+// 自分だけが読み書きできる一時ディレクトリへ書かせてから読む。
 //
 // CleanShot の capture-area ではなく screencapture を使うのは、ウィンドウ ID を
 // 指定するとウィンドウ自身のバッファを撮れるため。画面の矩形を撮る方式と違って
 // 手前に別のウィンドウが重なっていても中身が写り、前面化も要らない。
-func captureWindowImage(target macwin.Window, dst string) error {
-	format, err := imgfmt.ForPath(dst)
+func captureWindowImage(target macwin.Window, format imgfmt.Format) ([]byte, error) {
+	work, err := os.MkdirTemp("", "cleanshot-window-")
 	if err != nil {
-		return err
+		return nil, fmt.Errorf("作業用の一時ディレクトリを作れません: %w", err)
 	}
-	if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
-		return fmt.Errorf("出力先ディレクトリを作れません: %w", err)
-	}
-	// #nosec G204 -- 引数はウィンドウ ID (整数) と ensureWithin 済みの出力先だけ
-	cmd := exec.Command(screencaptureBin, screencaptureArgs(target.Number, dst, format)...)
+	defer func() { _ = os.RemoveAll(work) }()
+	shot := filepath.Join(work, "shot."+string(format))
+	// #nosec G204 -- 引数はウィンドウ ID (整数) と一時ディレクトリのパスだけ
+	cmd := exec.Command(screencaptureBin, screencaptureArgs(target.Number, shot, format)...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return errors.New(describeScreencaptureFailure(target, string(out), displayAsleepNow()))
+		return nil, errors.New(describeScreencaptureFailure(target, string(out), displayAsleepNow()))
 	}
 	// screencapture は撮れなかったときでも終了コード 0 を返すことがある。
-	if _, serr := os.Stat(dst); serr != nil {
-		return errors.New(describeScreencaptureFailure(target, string(out), displayAsleepNow()))
+	data, err := os.ReadFile(shot) // #nosec G304 -- shot は上で作った一時ディレクトリの中
+	if err != nil {
+		return nil, errors.New(describeScreencaptureFailure(target, string(out), displayAsleepNow()))
 	}
-	return nil
+	return data, nil
 }
 
 // screencaptureArgs は screencapture の引数を組み立てる。
@@ -109,18 +113,12 @@ func displayAsleepNow() bool {
 	return err == nil && asleep
 }
 
-// imageSize は書き出した画像の実ピクセル数を返す。
+// imageSize は撮った画像の実ピクセル数を返す。
 // Retina では point の 2 倍になるため、ウィンドウの論理サイズは報告に使えない。
-func imageSize(path string) (int, int, error) {
-	f, err := os.Open(path) // #nosec G304 -- path は ensureWithin 済みの出力先
+func imageSize(data []byte) (int, int, error) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
-		return 0, 0, fmt.Errorf("画像を開けません (%s): %w", path, err)
-	}
-	defer func() { _ = f.Close() }()
-
-	cfg, _, err := image.DecodeConfig(f)
-	if err != nil {
-		return 0, 0, fmt.Errorf("画像のサイズを読めません (%s): %w", path, err)
+		return 0, 0, fmt.Errorf("画像のサイズを読めません: %w", err)
 	}
 	return cfg.Width, cfg.Height, nil
 }
