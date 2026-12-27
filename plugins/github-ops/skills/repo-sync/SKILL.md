@@ -3,7 +3,8 @@ name: repo-sync
 description: >-
   ghq 配下の作業中リポジトリを main へ追従させる。main を FF 更新して worktree の各ブランチを
   rebase し、増えた差分のうち今の作業トピックに関連するものだけを要約する。
-  push はしない。作業の区切り、久しぶりに触るリポジトリ、「<repo> を pull して」と言われたときに使う。
+  push はしない。作業の区切り、久しぶりに触るリポジトリ、「<repo> を pull して」と言われたとき、
+  PR のマージの後に元のチェックアウトの default branch だけを進めるときに使う。
 ---
 
 # リポジトリ追従スキル (repo-sync)
@@ -59,6 +60,36 @@ test -x ~/.claude/plugins/data/github-ops-usadamasa/bin/repo-scan
 特定のリポジトリだけが対象 (「agents-daemon を pull して」) なら、Step 1 から Step 3 を飛ばす。
 Step 4 の `sync` に ghq のリポジトリ名 (`name`・`owner/name`・`host/owner/name`) かパスを渡す。
 キャッチアップのトピックは、利用者が挙げたときだけ使う。
+
+### default branch だけを進める (`--main-only`)
+
+PR のマージの後に元のチェックアウトを最新にするときのように、default branch だけを進めたいときに使う。
+Step 1 から Step 7 は行わず、次の 1 文だけを実行する。`<repo>` は必須で、渡し方は `sync <repo>` と同じ。
+
+```bash
+~/.claude/plugins/data/github-ops-usadamasa/bin/repo-scan sync --main-only <repo>
+```
+
+fetch と default branch の FF だけを行い、ほかのブランチの rebase と stash はしない。
+取り込む変更と同じファイルに未 commit の変更 (未追跡と ignore 済みのファイルを含む) があれば、何も変えずに `ff_failed` で返す。
+ほかのファイルの未 commit の変更は、そのまま残る。
+
+結果は `repos[0]` を読む。`error` と `main` の読み方は Step 4 の表と同じで、`main` に次の 2 つのキーが加わる。
+`branches[]` と `stray_branches[]` は常に空になる。
+
+| キー | 中身 |
+| ---- | ---- |
+| `main.worktree` | default branch が出ている worktree のパス。どこにも出ていなければ空文字 |
+| `main.worktree_updated` | この実行で、そのパスの作業ツリーを更新したか |
+
+上の行から順に当てはめて報告する。
+
+| 結果 | 報告 |
+| ---- | ---- |
+| `error` が空でない、`main.status` が `skipped` | 未同期であることと、`error` か `reason` と `detail` を伝える。reset や stash で揃えにいかない |
+| `main.worktree` が空文字 | ローカルの default branch の ref だけが最新で、元のチェックアウトのファイルは別のブランチのまま |
+| `main.worktree` が `path` と違う | 最新なのは `main.worktree` の作業ツリーで、元のチェックアウトのファイルは別のブランチのまま |
+| それ以外 | 元のチェックアウトの default branch は最新 (`up_to_date` なら実行の前から最新) |
 
 ### Step 1: 同期プランを取得
 
