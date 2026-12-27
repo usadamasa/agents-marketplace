@@ -1,8 +1,9 @@
 package ghauthor
 
 import (
-	"os"
-	"os/exec"
+	"encoding/json"
+	"errors"
+	"strings"
 	"testing"
 )
 
@@ -35,44 +36,72 @@ func TestParseViewOpenable(t *testing.T) {
 	}
 }
 
-// ラベルの照会先はプロジェクトの remote から決め、決められないときは照会せずに false にする。
-func TestProjectHasReviewLabel(t *testing.T) {
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	defer SetForTest(Stub{ReviewRepos: []string{"owner/reviewed"}})()
+// review は reviewsJQ が出す 1 件分の行を作る。
+func review(t *testing.T, commit, body string) string {
+	t.Helper()
+	b, err := json.Marshal(map[string]string{"commit_id": commit, "body": body})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
 
+// 最後のレビューが、今の head を low と判定したと読めたときだけ true になる。
+func TestLastReviewIsLow(t *testing.T) {
+	head, old := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	body := func(version, sha, risk, source string) string {
+		return "<!-- claude-review -->\n要約\n<!-- claude-review:agent 回し直しは要らない。 -->\n<!-- claude-review:data\n" +
+			`{"version":` + version + `,"sha":"` + sha + `","risk":"` + risk + `","source":"` + source + `"}` + "\n-->\n"
+	}
+	low, high := body("1", head, "low", "claude"), body("1", head, "high", "claude")
 	cases := []struct {
-		name   string
-		remote string
-		want   bool
+		name string
+		out  string
+		want bool
 	}{
-		{"ラベルのあるリポジトリ", "https://github.com/owner/reviewed.git", true},
-		{"ラベルの無いリポジトリ", "https://github.com/owner/plain.git", false},
-		{"remote が無い", "", false},
+		{"最新の commit が low", review(t, head, low), true},
+		{"古い commit の high の後に最新の commit が low", review(t, old, body("1", old, "high", "claude")) + "\n" + review(t, head, low), true},
+
+		{"最新の commit が high", review(t, head, high), false},
+		{"low の後に回し直して high", review(t, head, low) + "\n" + review(t, head, high), false},
+		{"古い commit の low", review(t, old, body("1", old, "low", "claude")), false},
+		{"レビューの commit だけが古い", review(t, old, low), false},
+		{"判定の sha だけが古い", review(t, head, body("1", old, "low", "claude")), false},
+		{"レビューを得られなかった", review(t, head, body("1", head, "low", "error")), false},
+		{"知らない version", review(t, head, body("2", head, "low", "claude")), false},
+		{"判定の行が 2 つある", review(t, head, low+low), false},
+		{"判定の行が無い", review(t, head, "<!-- claude-review -->\n"), false},
+		{"判定が壊れている", review(t, head, "<!-- claude-review:data\n{\n-->"), false},
+		{"出力が JSON でない", "x", false},
+		{"レビューが無い", "", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
-			gitCmds := [][]string{{"init", "-q"}}
-			if tc.remote != "" {
-				gitCmds = append(gitCmds, []string{"remote", "add", "origin", tc.remote})
-			}
-			for _, args := range gitCmds {
-				if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
-					t.Fatalf("git %v: %v: %s", args, err, out)
-				}
-			}
-			SetProjectDir(dir)
-			SetWorkdir(dir)
-			t.Cleanup(func() { SetProjectDir(""); SetWorkdir("") })
-
-			if got := ProjectHasReviewLabel(); got != tc.want {
-				t.Errorf("ProjectHasReviewLabel() = %v, want %v", got, tc.want)
-			}
-			DisableLookup()
-			if ProjectHasReviewLabel() {
-				t.Error("DisableLookup の後なのに確定した")
+			if got := lastReviewIsLow(tc.out, head); got != tc.want {
+				t.Errorf("lastReviewIsLow() = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// レビューの照会に失敗したときと、照会を止めた後は、low だと確定させない。
+func TestConfirmedLowRisk(t *testing.T) {
+	defer SetForTest(Stub{
+		Self:    "octocat",
+		Authors: map[string]string{"pr 5": "octocat"},
+		LowRisk: map[string]bool{"pr 5": true},
+	})()
+
+	if !ConfirmedLowRisk(argv("gh pr ready 5")) {
+		t.Fatal("前提: low と判定された PR は確定するはず")
+	}
+	DisableLookup()
+	if ConfirmedLowRisk(argv("gh pr ready 5")) {
+		t.Error("DisableLookup の後なのに確定した")
+	}
+	SetWorkdir("")
+	lookupReviews = func(string) (string, error) { return lowRiskReviewForTest, errors.New("timeout") }
+	if ConfirmedLowRisk(argv("gh pr ready 5")) {
+		t.Error("照会に失敗したのに確定した")
 	}
 }

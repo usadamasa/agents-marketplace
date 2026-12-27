@@ -26,15 +26,16 @@ func runWithoutOptIn(t *testing.T, projectDir, command string) string {
 	return out.String()
 }
 
-// 自動レビュー (ラベル claude-review) のあるリポジトリでは、opt-in が無くても自分の PR の Draft の解除を通す。
+// 自動レビューが最新の commit を low と判定した自分の PR は、opt-in が無くても Draft の解除を通す。
+// high、判定の無い PR、古い commit の判定は ask にする (判定の読み方は ghauthor の TestLastReviewIsLow が確かめる)。
 // 対象を確かめられない形、リリース PR、Draft の解除以外の書き込みは ask のまま残す。
 func TestRunGHReadyWithoutOptIn(t *testing.T) {
 	const pass, ask, deny = "", `"permissionDecision":"ask"`, `"permissionDecision":"deny"`
-	const plainRemote = "https://github.com/owner/plain.git"
 	t.Cleanup(ghauthor.SetForTest(ghauthor.Stub{
 		Self: "octocat",
 		Authors: map[string]string{
 			"pr 5":  "octocat",
+			"pr 6":  "octocat",
 			"pr 7":  "octocat",
 			"pr 9":  "octocat",
 			"pr 10": "octocat",
@@ -45,23 +46,29 @@ func TestRunGHReadyWithoutOptIn(t *testing.T) {
 		Labels:        map[string][]string{"pr 7": {"tagpr"}},
 		LabelsUnknown: map[string]bool{"pr 9": true},
 		NotOpenable:   map[string]bool{"pr 10": true},
-		// 別リポジトリにもラベルがある状態にして、プロジェクトのリポジトリかの判定で落ちることを確かめる
-		ReviewRepos: []string{"owner/repo", "owner/other-repo"},
+		// pr 6 のほかは low にして、それぞれの条件で落ちることを確かめる
+		LowRisk: map[string]bool{
+			"pr 5": true, "pr 7": true, "pr 9": true, "pr 10": true, "pr 77": true,
+			"pr https://github.com/owner/repo/pull/5":       true,
+			"pr https://github.com/owner/other-repo/pull/5": true,
+		},
 	}))
 
 	tests := []struct {
 		name    string
 		command string
-		remote  string // 空なら projectRemote
 		env     map[string]string
 		want    string
 	}{
 		{name: "自分の PR", command: "gh pr ready 5", want: pass},
 		{name: "同じリポジトリを -R で明示", command: "gh pr ready 5 -R owner/repo", want: pass},
 		{name: "同じリポジトリの URL", command: "gh pr ready https://github.com/owner/repo/pull/5", want: pass},
-		{name: "通る形だけの chain", command: "gh pr checks 5 && gh pr ready 5", want: pass},
 
-		{name: "ラベル claude-review の無いリポジトリ", command: "gh pr ready 5", remote: plainRemote, want: ask},
+		{name: "low の判定を確かめられない PR", command: "gh pr ready 6", want: ask},
+		// 前段が head を進めると、照会した判定が古い commit のものになる
+		{name: "push に続けた ready", command: "git push && gh pr ready 5", want: ask},
+		{name: "代入の中の push", command: "X=$(git push) gh pr ready 5", want: ask},
+		{name: "読み取りに続けた ready", command: "gh pr checks 5 && gh pr ready 5", want: ask},
 		{name: "リリース PR", command: "gh pr ready 7", want: ask},
 		{name: "ラベルを取れなかった PR", command: "gh pr ready 9", want: ask},
 		{name: "auto-merge を設定済みの PR", command: "gh pr ready 10", want: ask},
@@ -94,12 +101,8 @@ func TestRunGHReadyWithoutOptIn(t *testing.T) {
 			for k, v := range tc.env {
 				t.Setenv(k, v)
 			}
-			remote := tc.remote
-			if remote == "" {
-				remote = projectRemote
-			}
 			projectDir := t.TempDir()
-			initRepo(t, projectDir, map[string]string{"origin": remote})
+			initRepo(t, projectDir, map[string]string{"origin": projectRemote})
 
 			got := runWithoutOptIn(t, projectDir, tc.command)
 			if tc.want == pass {

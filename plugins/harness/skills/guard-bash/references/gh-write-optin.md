@@ -13,9 +13,13 @@ opt-in が無くても、`gh pr edit [<PR>] [-R <owner>/<repo>] --add-label clau
 | 条件 | 理由 |
 | ---- | ---- |
 | プロジェクトのリポジトリの、自分が作った PR (番号か URL を `ready` の直後に書く) | 別のリポジトリと他人の PR へ広げない |
-| リポジトリにラベル `claude-review` がある | 自動レビューのあるリポジトリに限る |
+| 自動レビュー (claude-review) の最後の判定が、今の head の commit に対する `risk: low` | `high` は毎回ユーザーに確かめる。push しても外れないラベル `risk: low` は見ない |
+| 単独のコマンドで実行する (`&&` や `;` でつながない) | 前段の push で head が進むと、確かめた判定が古くなる |
 | リリース PR でない (ラベル `tagpr` が無く、head が `tagpr-from-` で始まらない) | リリースにつながる操作を通さない |
 | auto-merge が設定されていない | Draft の解除がマージの引き金になる |
+
+判定が `high`、レビューが無い、レビューの後に push した PR は ask になる。
+opt-in が成立しているリポジトリでは、リスクを見ずに opt-in で通る。`high` の解除の前にユーザーへ確かめることは、ユーザーの指示で守る。
 
 Draft へ戻す `--undo`、`merge`、`close`、`reopen` は、この条件を満たしても ask のまま。
 

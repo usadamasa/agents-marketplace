@@ -40,8 +40,8 @@ ask には 2 種類ある。
 
 | 判定 | 照会 |
 | ---- | ---- |
-| PR / issue が自分の作成か、リリース PR か、auto-merge を設定済みか | `gh pr view --json author,labels,headRefName,autoMergeRequest`、`gh api user` |
-| 自動レビューのあるリポジトリか (`gh pr ready` のとき) | `gh api repos/<owner>/<repo>/labels/claude-review` |
+| PR / issue が自分の作成か、リリース PR か、auto-merge を設定済みか | `gh pr view --json author,labels,headRefName,headRefOid,autoMergeRequest,url`、`gh api user` |
+| 自動レビューが今の head を `risk: low` と判定したか (`gh pr ready` のとき) | `gh api repos/<owner>/<repo>/pulls/<n>/reviews` |
 | gh の対象がプロジェクトのリポジトリか | cwd とプロジェクトの `git-common-dir` |
 | push する名前がタグか | `git for-each-ref refs/tags/<name>` |
 | 設定が push にタグを足すか | `git config` (`push.followTags`、`remote.<name>.push`、`remote.<name>.mirror`) |
@@ -89,7 +89,7 @@ deny の行と `--attach` の行は、opt-in が成立していても判定が�
 
 ### gh の PR / issue の書き込みの opt-in
 
-gh の PR / issue の書き込みは ask に落ちる。自動レビューのあるリポジトリでの自分の PR の `gh pr ready` のように、
+gh の PR / issue の書き込みは ask に落ちる。自動レビューが `risk: low` と判定した自分の PR の `gh pr ready` のように、
 opt-in が無くても通る形もある。その条件と、プロジェクト単位でこの確認を省く opt-in の条件と、
 省いても残る ask / deny は [references/gh-write-optin.md](references/gh-write-optin.md) が持つ。
 

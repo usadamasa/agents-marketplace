@@ -335,11 +335,20 @@ func readyOnly(cl *argrule.Cmdline) bool {
 	return ok && len(pos) == 3 && pos[0] == "pr" && pos[1] == "ready"
 }
 
+// soleCommand は判定中のコマンドが 1 つの簡単コマンドだけか。
+var soleCommand bool
+
+// SetSoleCommand は、判定中のコマンドが 1 つの簡単コマンドだけかを設定する。
+func SetSoleCommand(sole bool) { soleCommand = sole }
+
 // readyTargetConfirmed は Draft の解除を opt-in なしで通してよい対象か。
-// ラベルの照会は GitHub への往復が増えるので、ほかの条件が揃ったときだけ行う。
+//
+// 単独のコマンドに限るのは、`git push && gh pr ready 5` のように前段が head を進めると、
+// 照会した時点の判定が古い commit のものになるため。
+// レビューの照会は GitHub への往復が増えるので、ほかの条件が揃ったときだけ行う。
 func readyTargetConfirmed(cl *argrule.Cmdline) bool {
-	return inProject(cl) && authoredBySelf(cl) && ghauthor.ConfirmedOpenable(cl.Args) &&
-		ghauthor.ProjectHasReviewLabel()
+	return soleCommand && inProject(cl) && authoredBySelf(cl) &&
+		ghauthor.ConfirmedOpenable(cl.Args) && ghauthor.ConfirmedLowRisk(cl.Args)
 }
 
 // closeDeletesBranch は `gh pr close` が --delete-branch (-d) を伴うか。
@@ -571,13 +580,14 @@ var Rules = &argrule.Group{
 			Cond: reviewRequestTargetConfirmed,
 			Note: "番号・URL は自分が作成したもの、対象なし・ブランチ名はプロジェクトのリポジトリのもの",
 		},
-		// 自動レビューのあるリポジトリでは、peer のセッションが指摘を直して自分の PR を ready にするところまで
-		// 人の確認なしに進める。通すのは Draft の解除だけで、マージは Ask に残る。
+		// 自動レビューが最新の commit を risk: low と判定した自分の PR は、peer のセッションが人の確認なしに
+		// ready にしてよい。high は毎回確認する。通すのは Draft の解除だけで、マージは Ask に残る。
 		// 対象を確定できない形はここで外れ、他人の PR は deny、それ以外は ask へ落ちる。
 		argrule.When{
 			Rule: argrule.Check{Desc: "gh pr ready <target> (-R は可、ほかのフラグは不可)", Fn: readyOnly},
 			Cond: readyTargetConfirmed,
-			Note: "ラベル claude-review のあるプロジェクトのリポジトリで自分が作成したもの。" +
+			Note: "単独のコマンドで、プロジェクトのリポジトリの自分が作成した PR を指し、" +
+				"自動レビュー claude-review が最新の commit を risk: low と判定したもの。" +
 				"リリース PR (ラベル tagpr か head が tagpr-from-) と auto-merge を設定済みの PR を除く",
 		},
 		// -X GET / --method GET を明示した gh api は read-only。この形の -f/-F/--field は

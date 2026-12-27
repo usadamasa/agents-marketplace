@@ -44,6 +44,9 @@ func GHIssueWriteOptIn(args []string) bool { return gh.IssueWriteOptIn(args) }
 // SetGHQueryDir は gh api graphql の `query=@<path>` を解決する基準ディレクトリを設定する。
 func SetGHQueryDir(dir string) { gh.SetQueryDir(dir) }
 
+// SetSoleCommand は、判定中のコマンドが 1 つの簡単コマンドだけかを設定する。
+func SetSoleCommand(sole bool) { gh.SetSoleCommand(sole) }
+
 // SetGitWorkdir は git push の名前がタグかを照会するディレクトリ (コマンドが動く cwd) を設定する。
 // 1 回の判定の始まりに呼ぶ (DisableGitLookup の効果も解除する)。
 func SetGitWorkdir(dir string) { git.SetWorkdir(dir) }
