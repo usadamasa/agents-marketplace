@@ -71,7 +71,7 @@ var Rules = &argrule.Group{
 	},
 	Ask: []argrule.Rule{
 		argrule.Check{
-			Desc: "pup の read (get*, list*, search, query 等の verb、auth list|status|test、GET の api、docs、version) 以外の操作",
+			Desc: "pup の read (get*, list*, search, query 等の verb、auth list|status|test、GET か HEAD の api (field / input を付けるなら -X の明示が要る)、docs、version) 以外の操作",
 			Fn: func(cl *argrule.Cmdline) bool {
 				return argrule.AnyView(cl, "pup", func(v *argrule.View) bool { return !pupRead(v) })
 			},
@@ -310,6 +310,10 @@ func pupRead(v *argrule.View) bool {
 	case "completions", "docs", "fmt", "format", "help", "version":
 		return true
 	case "api":
+		// pup がボディのある呼び出しの既定を GET のままにするかは決めつけず、メソッドの明示を求める。
+		if !v.Changed("method") && v.Changed("field", "raw-field", "input") {
+			return false
+		}
 		m, _ := v.FS.GetString("method")
 		return strings.EqualFold(m, "GET") || strings.EqualFold(m, "HEAD")
 	case "auth":

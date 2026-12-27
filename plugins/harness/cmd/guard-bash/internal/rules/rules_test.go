@@ -579,6 +579,13 @@ func TestEvaluatePup(t *testing.T) {
 		{"api -X DELETE", "pup api -X DELETE v1/monitor/12345", Ask, false},
 		{"api -X POST", "pup api -X POST v2/cases/123/comment --input ./tmp/body.json", Ask, false},
 		{"api --method=PATCH", "pup api --method=PATCH v2/monitors/1 -f name=x", Ask, false},
+		// メソッドを書かずにボディの元になるフラグを付けた形は、GET と確認できないので ask。
+		{"api -f だけ", "pup api v2/monitors -f name=x", Ask, false},
+		{"api -F だけ", "pup api v2/monitors -F name=x", Ask, false},
+		{"api --raw-field だけ", "pup api v2/monitors --raw-field name=x", Ask, false},
+		{"api --input だけ", "pup api v2/monitors --input ./tmp/body.json", Ask, false},
+		{"api --method に展開", `pup api --method "$M" v2/monitors`, Ask, false},
+		{"api -H だけ", "pup api v2/monitors -H 'Accept: application/json'", Pass, false},
 
 		{"dashboards list", "pup dashboards list", Pass, false},
 		{"monitors list", "pup monitors list", Pass, false},
