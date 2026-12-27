@@ -117,3 +117,42 @@ func TestRunGHReadyWithoutOptIn(t *testing.T) {
 		})
 	}
 }
+
+// REST での Draft の解除は、gh pr ready と同じ条件で通す。
+func TestRunGHAPIReadyWithoutOptIn(t *testing.T) {
+	const pass, ask, deny = "", `"permissionDecision":"ask"`, `"permissionDecision":"deny"`
+	t.Cleanup(ghauthor.SetForTest(ghauthor.Stub{
+		Self: "octocat",
+		Authors: map[string]string{
+			"rest-pr 5": "octocat", "rest-pr 6": "octocat", "rest-pr 7": "octocat", "rest-pr 10": "octocat", "rest-pr 77": "someone-else",
+		},
+		Labels:      map[string][]string{"rest-pr 7": {"tagpr"}},
+		NotOpenable: map[string]bool{"rest-pr 10": true},
+		LowRisk:     map[string]bool{"rest-pr 5": true, "rest-pr 7": true, "rest-pr 10": true, "rest-pr 77": true},
+	}))
+	const ready = "/ccr/ready_for_review"
+	tests := []struct{ name, command, want string }{
+		{"low の自分の PR", "gh api -X POST repos/owner/repo/pulls/5" + ready, pass},
+		{"low を確かめられない PR", "gh api -X POST repos/owner/repo/pulls/6" + ready, ask},
+		{"リリース PR", "gh api -X POST repos/owner/repo/pulls/7" + ready, ask},
+		{"auto-merge を設定済みの PR", "gh api -X POST repos/owner/repo/pulls/10" + ready, ask},
+		{"他人の PR", "gh api -X POST repos/owner/repo/pulls/77" + ready, deny},
+		{"別のリポジトリ", "gh api -X POST repos/owner/other-repo/pulls/5" + ready, ask},
+		{"push に続けた ready", "git push && gh api -X POST repos/owner/repo/pulls/5" + ready, ask},
+		{"cd を挟む", "cd ../other && gh api -X POST repos/owner/repo/pulls/5" + ready, ask},
+		{"Draft へ戻す", "gh api -X POST repos/owner/repo/pulls/5/ccr/convert_to_draft", ask},
+		{"auto-merge の設定は対象外", "gh api -X PUT repos/owner/repo/pulls/5/ccr/auto_merge -f merge_method=squash", deny},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("GH_REPO", "")
+			t.Setenv("GH_HOST", "")
+			projectDir := t.TempDir()
+			initRepo(t, projectDir, map[string]string{"origin": projectRemote})
+			got := runWithoutOptIn(t, projectDir, tc.command)
+			if tc.want == pass && got != "" || !strings.Contains(got, tc.want) {
+				t.Errorf("%q を期待したが %q", tc.want, got)
+			}
+		})
+	}
+}

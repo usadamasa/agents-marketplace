@@ -170,7 +170,8 @@ func reviewCommentByOther(cl *argrule.Cmdline) bool {
 const apiWriteHint = "gh api の書き込みで確認を経て通るのは、PR review (POST .../pulls/{n}/comments・" +
 	".../pulls/{n}/reviews・.../reviews/{id}/events、PUT .../reviews/{id}、PATCH / DELETE .../pulls/comments/{id})、" +
 	"sub-issue の登録・並べ替え、Discussion の updateDiscussion mutation です。" +
-	"issue や PR の作成・編集は gh issue / gh pr のサブコマンドを使ってください"
+	"PR の作成・コメント・編集は、gh pr のサブコマンドか、同じ操作の REST (フィールドは -f / -F で渡し、--input は使わない) で行ってください。" +
+	"issue の作成・編集は gh issue のサブコマンドを使ってください"
 
 // isSubIssueWrite は sub-issue の登録 (POST repos/{o}/{r}/issues/{n}/sub_issues、
 // フィールドは sub_issue_id だけ) か並べ替え (PATCH .../sub_issues/priority、
@@ -221,10 +222,10 @@ func subIssueParentBySelf(cl *argrule.Cmdline) bool {
 }
 
 // notAPIWriteException は deny の事前条件。PR review の書き込み、
-// sub-issue の登録・並べ替え、Discussion の updateDiscussion mutation のどれでもない
+// sub-issue の登録・並べ替え、Discussion の updateDiscussion mutation、gh pr と同じ操作の REST のどれでもない
 // 形だけを deny に残す (当たる形は下の ask が受け止める)。
 func notAPIWriteException(cl *argrule.Cmdline) bool {
-	return !isPRReviewWrite(cl) && !isSubIssueWrite(cl) && !isDiscussionMutation(cl)
+	return !isPRReviewWrite(cl) && !isSubIssueWrite(cl) && !isDiscussionMutation(cl) && !isAPIPRWrite(cl)
 }
 
 // apiWrites は gh api が非 GET のリクエストを送る形か。
@@ -347,8 +348,13 @@ func SetSoleCommand(sole bool) { soleCommand = sole }
 // 照会した時点の判定が古い commit のものになるため。
 // レビューの照会は GitHub への往復が増えるので、ほかの条件が揃ったときだけ行う。
 func readyTargetConfirmed(cl *argrule.Cmdline) bool {
-	return soleCommand && inProject(cl) && authoredBySelf(cl) &&
-		ghauthor.ConfirmedOpenable(cl.Args) && ghauthor.ConfirmedLowRisk(cl.Args)
+	return readyArgsConfirmed(cl.Args)
+}
+
+// readyArgsConfirmed は readyTargetConfirmed の判定を、ghauthor の照会へ渡す argv で行う。
+func readyArgsConfirmed(args []string) bool {
+	return soleCommand && ghauthor.InProject(args) && ghauthor.AuthoredBySelf(args) &&
+		ghauthor.ConfirmedOpenable(args) && ghauthor.ConfirmedLowRisk(args)
 }
 
 // closeDeletesBranch は `gh pr close` が --delete-branch (-d) を伴うか。
@@ -613,6 +619,13 @@ var Rules = &argrule.Group{
 			Cond: subIssueParentBySelf,
 			Note: "親の issue が自分の作成したもの",
 		},
+		// gh pr と同じ操作の REST は、gh pr の allow と同じ条件で通す。ほかは Ask と OthersRules へ落ちる。
+		argrule.When{
+			Rule: apiPRWriteRule,
+			Cond: apiPRWriteAllowed,
+			Note: "PR の作成とコメント。自分が作成した PR の題・本文・assignee の変更と " + strings.Join(allowLabels, " | ") +
+				" の付け外し。gh pr ready と同じ条件を満たす Draft の解除",
+		},
 	},
 	Deny: []argrule.Rule{
 		argrule.CmdAt{Tool: "gh", Path: []string{"auth"}},
@@ -636,7 +649,7 @@ var Rules = &argrule.Group{
 				Rule: argrule.Check{Desc: "gh api の非 GET (メソッドの明示か、フィールド・--input の付与)", Fn: apiWrites},
 				Cond: notAPIWriteException,
 				Note: "PR review の書き込み、sub-issue の登録・並べ替え、" +
-					"Discussion の updateDiscussion mutation を除く",
+					"Discussion の updateDiscussion mutation、gh pr と同じ操作の REST を除く",
 			},
 			Hint: apiWriteHint,
 		},
@@ -644,6 +657,7 @@ var Rules = &argrule.Group{
 	Ask: []argrule.Rule{
 		argrule.Check{Desc: "gh api で PR review を書き込む (comment の作成・返信・編集・削除、review の作成・submit・本文の更新)", Fn: isPRReviewWrite},
 		argrule.Check{Desc: subIssueWriteDesc, Fn: isSubIssueWrite},
+		apiPRWriteRule,
 		argrule.Check{Desc: "gh api graphql -f query=... | -F query=@<file> (Discussion の title / body を書き換える updateDiscussion mutation だけ。変数 (id・title・body 等) の値は問わない)", Fn: isDiscussionMutation},
 		// noun 直後の verb (gh <noun> <verb>) のみ判定する。verb をフラグの値から
 		// 探すと --json createdAt や --label needs-review が誤マッチする。
@@ -760,6 +774,11 @@ var OthersRules = &argrule.Group{
 			Rule: argrule.Check{Desc: "gh api --method PATCH | DELETE repos/{owner}/{repo}/pulls/comments/{id}", Fn: isPRReviewWrite},
 			Cond: reviewCommentByOther,
 			Note: "他人が書いた review comment",
+		},
+		argrule.When{
+			Rule: apiPRWriteRule,
+			Cond: apiPRWriteByOther,
+			Note: "他人が作成した PR (コメントと、bot の PR の merge は除く)",
 		},
 	},
 	DenyReason: "他人が作成した PR / issue / review comment への書き込みです。作成者本人に依頼してください",
