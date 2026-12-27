@@ -80,23 +80,18 @@ func writeTemp(t *testing.T, dir, name string, data []byte) string {
 	return path
 }
 
-// formatOnDisk は書き出したファイルの実形式を返す。
+// formatOf は画像の実形式を返す。
 // 拡張子ではなく中身を見るので、名前と実体の食い違いを検出できる。
-func formatOnDisk(t *testing.T, path string) string {
+func formatOf(t *testing.T, data []byte) string {
 	t.Helper()
-	f, err := os.Open(path)
+	_, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
-		t.Fatalf("ファイルを開けません: %v", err)
-	}
-	defer func() { _ = f.Close() }()
-	_, format, err := image.DecodeConfig(f)
-	if err != nil {
-		t.Fatalf("画像を読めません (%s): %v", path, err)
+		t.Fatalf("画像を読めません: %v", err)
 	}
 	return format
 }
 
-func TestWriteAs(t *testing.T) {
+func TestReadAs(t *testing.T) {
 	dir := t.TempDir()
 	pngSrc := writeTemp(t, dir, "src.png", samplePNG(t))
 	jpegSrc := writeTemp(t, dir, "src.jpg", sampleJPEG(t))
@@ -118,24 +113,20 @@ func TestWriteAs(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			dst := filepath.Join(dir, tt.dst)
-			if err := WriteAs(tt.src, dst); err != nil {
+			data, err := ReadAs(tt.src, tt.dst)
+			if err != nil {
 				t.Fatalf("予期しないエラー: %v", err)
 			}
-			if got := formatOnDisk(t, dst); got != tt.want {
+			if got := formatOf(t, data); got != tt.want {
 				t.Errorf("実形式 = %q, want %q", got, tt.want)
 			}
 		})
 	}
 
 	t.Run("形式が同じならバイト列をそのまま渡す", func(t *testing.T) {
-		dst := filepath.Join(dir, "same.png")
-		if err := WriteAs(pngSrc, dst); err != nil {
-			t.Fatalf("予期しないエラー: %v", err)
-		}
-		got, err := os.ReadFile(dst)
+		got, err := ReadAs(pngSrc, "same.png")
 		if err != nil {
-			t.Fatalf("読めません: %v", err)
+			t.Fatalf("予期しないエラー: %v", err)
 		}
 		if !bytes.Equal(got, samplePNG(t)) {
 			t.Error("再エンコードされています (バイト列が元と違う)")
@@ -143,16 +134,11 @@ func TestWriteAs(t *testing.T) {
 	})
 
 	t.Run("jpeg から変換した png は 8bit で書く", func(t *testing.T) {
-		dst := filepath.Join(dir, "depth.png")
-		if err := WriteAs(jpegSrc, dst); err != nil {
+		data, err := ReadAs(jpegSrc, "depth.png")
+		if err != nil {
 			t.Fatalf("予期しないエラー: %v", err)
 		}
-		f, err := os.Open(dst)
-		if err != nil {
-			t.Fatalf("開けません: %v", err)
-		}
-		defer func() { _ = f.Close() }()
-		cfg, _, err := image.DecodeConfig(f)
+		cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 		if err != nil {
 			t.Fatalf("画像を読めません: %v", err)
 		}
@@ -164,31 +150,27 @@ func TestWriteAs(t *testing.T) {
 	})
 
 	t.Run("出力先が画像の拡張子でなければエラー", func(t *testing.T) {
-		if err := WriteAs(pngSrc, filepath.Join(dir, "out.txt")); err == nil {
+		if _, err := ReadAs(pngSrc, "out.txt"); err == nil {
 			t.Error("エラーを期待したが nil")
 		}
 	})
 
 	t.Run("画像でない入力はエラー", func(t *testing.T) {
 		src := writeTemp(t, dir, "notimage.png", []byte("not an image"))
-		if err := WriteAs(src, filepath.Join(dir, "out7.png")); err == nil {
+		if _, err := ReadAs(src, "out7.png"); err == nil {
 			t.Error("エラーを期待したが nil")
 		}
 	})
 }
 
-func TestCopyRecording(t *testing.T) {
+func TestReadRecording(t *testing.T) {
 	dir := t.TempDir()
 	src := writeTemp(t, dir, "clip.mp4", []byte("fake mp4"))
 
-	t.Run("拡張子が同じならコピーする", func(t *testing.T) {
-		dst := filepath.Join(dir, "out.mp4")
-		if err := CopyRecording(src, dst); err != nil {
-			t.Fatalf("予期しないエラー: %v", err)
-		}
-		got, err := os.ReadFile(dst)
+	t.Run("拡張子が同じなら中身をそのまま返す", func(t *testing.T) {
+		got, err := ReadRecording(src, "out.mp4")
 		if err != nil {
-			t.Fatalf("読めません: %v", err)
+			t.Fatalf("予期しないエラー: %v", err)
 		}
 		if string(got) != "fake mp4" {
 			t.Errorf("中身 = %q", got)
@@ -196,7 +178,7 @@ func TestCopyRecording(t *testing.T) {
 	})
 
 	t.Run("拡張子が違えばエラーにし、元ファイルの場所を伝える", func(t *testing.T) {
-		err := CopyRecording(src, filepath.Join(dir, "out.gif"))
+		_, err := ReadRecording(src, "out.gif")
 		if err == nil {
 			t.Fatal("エラーを期待したが nil")
 		}
@@ -207,31 +189,8 @@ func TestCopyRecording(t *testing.T) {
 	})
 }
 
-func TestCopyFile(t *testing.T) {
-	dir := t.TempDir()
-	src := writeTemp(t, dir, "src.jpg", []byte("image-bytes"))
-
-	t.Run("存在しない中間ディレクトリを作る", func(t *testing.T) {
-		dst := filepath.Join(dir, "nested", "out.jpg")
-		if err := copyFile(src, dst); err != nil {
-			t.Fatalf("予期しないエラー: %v", err)
-		}
-		got, err := os.ReadFile(dst)
-		if err != nil {
-			t.Fatalf("出力を読めない: %v", err)
-		}
-		if string(got) != "image-bytes" {
-			t.Errorf("内容 = %q, want image-bytes", got)
-		}
-		// 元ファイルは履歴として残るのでコピー元も残っていること。
-		if _, err := os.Stat(src); err != nil {
-			t.Errorf("コピー元が失われた: %v", err)
-		}
-	})
-
-	t.Run("コピー元が無ければエラー", func(t *testing.T) {
-		if err := copyFile(filepath.Join(dir, "missing.jpg"), filepath.Join(dir, "out2.jpg")); err == nil {
-			t.Error("エラーを期待したが nil")
-		}
-	})
+func TestReadRecordingMissingSource(t *testing.T) {
+	if _, err := ReadRecording(filepath.Join(t.TempDir(), "missing.mp4"), "out.mp4"); err == nil {
+		t.Error("エラーを期待したが nil")
+	}
 }

@@ -138,52 +138,51 @@ func chromeArgs(htmlPath, dst, profileDir string, s screenSize, scale int) []str
 	}
 }
 
-// Capture は rex の block の画面を dst へ PNG で書き出す。dst の検証は呼び出し側が行う。
-func Capture(t Target, dst string, scale int) error {
+// Capture は rex の block の画面を PNG で返す。
+func Capture(t Target, scale int) ([]byte, error) {
 	sel, err := t.Args()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if _, err := os.Stat(chromeBin); err != nil {
-		return fmt.Errorf("headless で使う Google Chrome が見つかりません (%s): %w", chromeBin, err)
+		return nil, fmt.Errorf("headless で使う Google Chrome が見つかりません (%s): %w", chromeBin, err)
 	}
 
 	sizeOut, err := runRex(append(append([]string{"block", "call"}, sel...), "size"))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	size, err := parseSize(sizeOut)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// trim しない。画面の下端の空行を落とすと、下寄せで画面がずれる
 	fragment, err := runRex(append(append([]string{"capture"}, sel...), "--format=html"))
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	work, err := os.MkdirTemp("", "cleanshot-rex-")
 	if err != nil {
-		return fmt.Errorf("作業用の一時ディレクトリを作れません: %w", err)
+		return nil, fmt.Errorf("作業用の一時ディレクトリを作れません: %w", err)
 	}
 	defer func() { _ = os.RemoveAll(work) }()
 	page := filepath.Join(work, "page.html")
 	if err := os.WriteFile(page, []byte(buildDocument(string(fragment), size)), 0o600); err != nil {
-		return fmt.Errorf("HTML を書けません: %w", err)
+		return nil, fmt.Errorf("HTML を書けません: %w", err)
 	}
-	if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
-		return fmt.Errorf("出力先ディレクトリを作れません: %w", err)
-	}
+	shot := filepath.Join(work, "shot.png")
 
-	// #nosec G204 -- 実行ファイルは固定、引数は一時ディレクトリと検証済みの出力先
-	out, err := exec.Command(chromeBin, chromeArgs(page, dst, filepath.Join(work, "profile"), size, scale)...).CombinedOutput()
+	// #nosec G204 -- 実行ファイルは固定、引数は一時ディレクトリのパスだけ
+	out, err := exec.Command(chromeBin, chromeArgs(page, shot, filepath.Join(work, "profile"), size, scale)...).CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("headless Chrome で PNG にできませんでした: %w\n%s", err, strings.TrimSpace(string(out)))
+		return nil, fmt.Errorf("headless Chrome で PNG にできませんでした: %w\n%s", err, strings.TrimSpace(string(out)))
 	}
-	if _, err := os.Stat(dst); err != nil {
-		return fmt.Errorf("headless Chrome が PNG を書きませんでした: %s\n%s", dst, strings.TrimSpace(string(out)))
+	data, err := os.ReadFile(shot) // #nosec G304 -- shot は上で作った一時ディレクトリの中
+	if err != nil {
+		return nil, fmt.Errorf("headless Chrome の書いた PNG を読めません: %w\n%s", err, strings.TrimSpace(string(out)))
 	}
-	return nil
+	return data, nil
 }
 
 // runRex は rex を実行して stdout を返す。

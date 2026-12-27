@@ -10,8 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/usadamasa/agents-marketplace/plugins/visuals/cmd/cleanshot-capture/internal/pathutil"
 )
 
 const openBin = "/usr/bin/open"
@@ -136,15 +134,10 @@ func uniqueName(dir, name string) string {
 //
 // symlink 経由の脱出を防ぐため、実在する最も深い祖先を解決してから判定する。
 // 出力先そのものはまだ存在しないのが普通なので、パス全体は解決できない。
-func ensureWithin(dst, cwd string) (string, error) {
-	root, err := pathutil.ResolveRealpath(cwd)
-	if err != nil {
-		return "", fmt.Errorf("作業ディレクトリを解決できません: %w", err)
-	}
-
+func (d *workDir) ensureWithin(dst string) (string, error) {
 	abs := dst
 	if !filepath.IsAbs(abs) {
-		abs = filepath.Join(root, abs)
+		abs = filepath.Join(d.path, abs)
 	}
 
 	var unresolved []string
@@ -166,7 +159,7 @@ func ensureWithin(dst, cwd string) (string, error) {
 		dir = parent
 	}
 
-	if abs != root && !strings.HasPrefix(abs, root+string(filepath.Separator)) {
+	if abs != d.path && !strings.HasPrefix(abs, d.path+string(filepath.Separator)) {
 		return "", fmt.Errorf("--out は作業ディレクトリ配下を指定してください (指定: %s)", dst)
 	}
 	return abs, nil

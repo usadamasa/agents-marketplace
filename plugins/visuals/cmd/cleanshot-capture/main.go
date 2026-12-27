@@ -155,24 +155,33 @@ func newWindowCmd() *cobra.Command {
 
 // captureWindow は対象ウィンドウを --out へ書き出して結果を報告する。
 func captureWindow(cmd *cobra.Command, target macwin.Window, o commonOpts) error {
-	cwd, err := os.Getwd()
+	wd, err := openWorkDir()
 	if err != nil {
-		return fmt.Errorf("作業ディレクトリを取得できません: %w", err)
+		return err
 	}
-	dst, err := ensureWithin(resolveOutPath(o.out, defaultOutDir, "capture.png", time.Now()), cwd)
+	defer func() { _ = wd.Close() }()
+	dst, err := wd.ensureWithin(resolveOutPath(o.out, defaultOutDir, "capture.png", time.Now()))
+	if err != nil {
+		return err
+	}
+	format, err := imgfmt.ForPath(dst)
 	if err != nil {
 		return err
 	}
 	if err := ensureDisplayAwake(cmd); err != nil {
 		return err
 	}
-	if err := captureWindowImage(target, dst); err != nil {
+	data, err := captureWindowImage(target, format)
+	if err != nil {
+		return err
+	}
+	if err := wd.write(dst, data); err != nil {
 		return err
 	}
 	// Source は CleanShot の履歴にある元ファイルを指す欄で、この経路では発生しない。
 	res := result{Path: dst, App: target.Owner, Window: target.Title}
 	// 報告するのは書き出した画像の実ピクセル数。Retina では point の 2 倍になる。
-	if w, h, serr := imageSize(dst); serr == nil {
+	if w, h, serr := imageSize(data); serr == nil {
 		res.Width, res.Height = w, h
 	}
 	return report(cmd, res, o.asJSON)
@@ -406,13 +415,14 @@ func areaParams(x, y, width, height int) (map[string]string, error) {
 
 // captureAndCollect は URL scheme を叩き、履歴に現れた新しいファイルを --out へコピーする。
 func captureAndCollect(cmd *cobra.Command, command string, params map[string]string, o commonOpts, exts []string) (result, error) {
-	cwd, err := os.Getwd()
+	wd, err := openWorkDir()
 	if err != nil {
-		return result{}, fmt.Errorf("作業ディレクトリを取得できません: %w", err)
+		return result{}, err
 	}
+	defer func() { _ = wd.Close() }()
 	// 撮ってから弾くと無駄なキャプチャが履歴に残るため、--out は先に検証する。
 	if o.out != "" {
-		if _, err := ensureWithin(o.out, cwd); err != nil {
+		if _, err := wd.ensureWithin(o.out); err != nil {
 			return result{}, err
 		}
 	}
@@ -442,17 +452,21 @@ func captureAndCollect(cmd *cobra.Command, command string, params map[string]str
 	if err != nil {
 		return result{}, err
 	}
-	dst, err := ensureWithin(resolveOutPath(o.out, defaultOutDir, src, entry.CreatedAt()), cwd)
+	dst, err := wd.ensureWithin(resolveOutPath(o.out, defaultOutDir, src, entry.CreatedAt()))
 	if err != nil {
 		return result{}, err
 	}
 	// 静止画は --out の拡張子どおりの形式で書き出す。録画は変換できないので、
 	// 食い違えばエラーにして元ファイルの場所を伝える。
-	write := imgfmt.WriteAs
+	read := imgfmt.ReadAs
 	if !background {
-		write = imgfmt.CopyRecording
+		read = imgfmt.ReadRecording
 	}
-	if err := write(src, dst); err != nil {
+	data, err := read(src, dst)
+	if err != nil {
+		return result{}, err
+	}
+	if err := wd.write(dst, data); err != nil {
 		return result{}, err
 	}
 	return result{

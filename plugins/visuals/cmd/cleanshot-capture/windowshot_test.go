@@ -5,8 +5,6 @@ import (
 	"image"
 	"image/color"
 	"image/png"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -106,9 +104,6 @@ func TestDescribeScreencaptureFailure(t *testing.T) {
 }
 
 func TestImageSize(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "sample.png")
-
 	// Retina では point の 2 倍のピクセル数になる。実寸を報告することの確認も兼ねる。
 	img := image.NewRGBA(image.Rect(0, 0, 120, 80))
 	img.Set(0, 0, color.RGBA{R: 1, A: 255})
@@ -116,11 +111,8 @@ func TestImageSize(t *testing.T) {
 	if err := png.Encode(&buf, img); err != nil {
 		t.Fatalf("PNG を書けません: %v", err)
 	}
-	if err := os.WriteFile(path, buf.Bytes(), 0o600); err != nil {
-		t.Fatalf("ファイルを書けません: %v", err)
-	}
 
-	w, h, err := imageSize(path)
+	w, h, err := imageSize(buf.Bytes())
 	if err != nil {
 		t.Fatalf("予期しないエラー: %v", err)
 	}
@@ -128,8 +120,8 @@ func TestImageSize(t *testing.T) {
 		t.Errorf("サイズ = %dx%d, want 120x80", w, h)
 	}
 
-	t.Run("読めないファイルはエラー", func(t *testing.T) {
-		if _, _, err := imageSize(filepath.Join(dir, "missing.png")); err == nil {
+	t.Run("画像でなければエラー", func(t *testing.T) {
+		if _, _, err := imageSize([]byte("not an image")); err == nil {
 			t.Error("エラーを期待したが nil")
 		}
 	})

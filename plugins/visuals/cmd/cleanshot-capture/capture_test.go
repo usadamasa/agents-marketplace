@@ -129,9 +129,10 @@ func TestEnsureWithin(t *testing.T) {
 		{name: "相対パスでの脱出も拒否", dst: "../a.png", wantErr: true},
 		{name: "symlink 経由の脱出も拒否", dst: "escape/a.png", wantErr: true},
 	}
+	wd := openTestWorkDir(t, cwd)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := ensureWithin(tt.dst, cwd)
+			got, err := wd.ensureWithin(tt.dst)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v, wantErr = %v", err, tt.wantErr)
 			}

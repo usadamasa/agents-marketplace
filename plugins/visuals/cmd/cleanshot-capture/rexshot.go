@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -50,11 +49,12 @@ func captureRex(cmd *cobra.Command, target rexshot.Target, o commonOpts, scale i
 	if err != nil {
 		return err
 	}
-	cwd, err := os.Getwd()
+	wd, err := openWorkDir()
 	if err != nil {
-		return fmt.Errorf("作業ディレクトリを取得できません: %w", err)
+		return err
 	}
-	dst, err := ensureWithin(resolveOutPath(o.out, defaultOutDir, "capture.png", time.Now()), cwd)
+	defer func() { _ = wd.Close() }()
+	dst, err := wd.ensureWithin(resolveOutPath(o.out, defaultOutDir, "capture.png", time.Now()))
 	if err != nil {
 		return err
 	}
@@ -62,11 +62,15 @@ func captureRex(cmd *cobra.Command, target rexshot.Target, o commonOpts, scale i
 	if format, ferr := imgfmt.ForPath(dst); ferr != nil || format != imgfmt.PNG {
 		return fmt.Errorf("rex サブコマンドの出力先は .png だけを受け付けます: %s", dst)
 	}
-	if err := rexshot.Capture(target, dst, scale); err != nil {
+	data, err := rexshot.Capture(target, scale)
+	if err != nil {
+		return err
+	}
+	if err := wd.write(dst, data); err != nil {
 		return err
 	}
 	res := result{Path: dst, App: "rex", Window: strings.Join(sel, " ")}
-	if w, h, serr := imageSize(dst); serr == nil {
+	if w, h, serr := imageSize(data); serr == nil {
 		res.Width, res.Height = w, h
 	}
 	return report(cmd, res, o.asJSON)
