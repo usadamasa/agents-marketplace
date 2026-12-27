@@ -205,11 +205,19 @@ type authorInfo struct {
 	labelsKnown bool
 	// release はリリース PR のラベルが付いているか (release.go)。
 	release bool
+	// openable は Draft を外しても別の操作の引き金にならないと確定したか。PR のときだけ true になる (ready.go)。
+	openable bool
+	// url と headOID は PR の URL と head の完全な SHA。PR のときだけ入る。
+	url     string
+	headOID string
 }
 
 // lookups はプロセス内のメモ化キャッシュ。deny の事前条件と opt-in の事前条件で
 // 同じ対象を二度照会するため、gh の実行回数をここで 1 回に抑える。
 var lookups = newCache(selfLoginFromCLI, authorOfCLI)
+
+// lookupReviews は PR に付いた自動レビューの照会 (ready.go)。テストで差し替える。
+var lookupReviews = reviewsFromCLI
 
 type selfResult struct {
 	login string
@@ -293,10 +301,10 @@ func authorOfCLI(t target) (authorInfo, error) {
 	return info, nil
 }
 
-// viewFields は gh <kind> view の --json に渡すフィールド。ラベルを見るのは PR だけ。
+// viewFields は gh <kind> view の --json に渡すフィールド。ラベルや head を見るのは PR だけ。
 func viewFields(kind string) string {
 	if kind == "pr" {
-		return "author,labels"
+		return "author,labels,headRefName,headRefOid,autoMergeRequest,url"
 	}
 	return "author"
 }
@@ -312,17 +320,25 @@ func parseView(out string) (authorInfo, error) {
 		Labels *[]struct {
 			Name string `json:"name"`
 		} `json:"labels"`
+		HeadRefName string `json:"headRefName"`
+		HeadRefOid  string `json:"headRefOid"`
+		URL         string `json:"url"`
+		// auto-merge の無い PR は null になる。RawMessage で受けて、フィールドが無い出力 (nil) と分ける。
+		AutoMergeRequest json.RawMessage `json:"autoMergeRequest"`
 	}
 	if err := json.Unmarshal([]byte(out), &payload); err != nil {
 		return authorInfo{}, fmt.Errorf("JSON の解析に失敗: %w", err)
 	}
-	info := authorInfo{login: payload.Author.Login, isBot: payload.Author.IsBot}
+	info := authorInfo{login: payload.Author.Login, isBot: payload.Author.IsBot, url: payload.URL, headOID: payload.HeadRefOid}
 	if payload.Labels != nil {
 		info.labelsKnown = true
 		for _, l := range *payload.Labels {
 			info.release = info.release || slices.Contains(releaseLabels, l.Name)
 		}
 	}
+	info.openable = info.labelsKnown && !info.release &&
+		payload.HeadRefName != "" && !strings.HasPrefix(payload.HeadRefName, releaseHeadPrefix) &&
+		string(payload.AutoMergeRequest) == "null"
 	return info, nil
 }
 
@@ -352,6 +368,13 @@ func runGH(args ...string) (string, error) {
 	return login, nil
 }
 
+// headForTest と lowRiskReviewForTest は、Stub の PR の head の SHA と、それを low と判定した自動レビュー。
+const (
+	headForTest          = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	lowRiskReviewForTest = `{"commit_id":"` + headForTest + `","body":"<!-- claude-review -->\n<!-- claude-review:data\n` +
+		`{\"version\":1,\"sha\":\"` + headForTest + `\",\"risk\":\"low\",\"source\":\"claude\"}\n-->\n"}`
+)
+
 // Stub はテストから照会を差し替えるための値。
 type Stub struct {
 	// Self は自分のログイン名。空なら「取得できない」として扱う。
@@ -366,11 +389,23 @@ type Stub struct {
 	Labels map[string][]string
 	// LabelsUnknown は、ラベルを取れなかった形として扱うキー。
 	LabelsUnknown map[string]bool
+	// NotOpenable は、Draft を外すと別の操作の引き金になりうる (か、確かめられない) PR として扱うキー。
+	NotOpenable map[string]bool
+	// LowRisk は、自動レビューが最新の commit を risk: low と判定した PR として扱うキー。未登録は「レビューが無い」扱い。
+	LowRisk map[string]bool
 }
 
 // SetForTest は照会を stub に差し替え、元へ戻す関数を返す。
 func SetForTest(s Stub) (restore func()) {
-	return setFuncs(
+	prevReviews := lookupReviews
+	// url には対象のキーを入れてあるので、照会先の PR をそのまま引ける。
+	lookupReviews = func(url string) (string, error) {
+		if !s.LowRisk[url] {
+			return "", fmt.Errorf("stub: %s のレビューは未登録", url)
+		}
+		return lowRiskReviewForTest, nil
+	}
+	restoreFuncs := setFuncs(
 		func() (string, error) {
 			if s.Self == "" {
 				return "", fmt.Errorf("stub: 自分のログイン名が未設定")
@@ -389,10 +424,13 @@ func SetForTest(s Stub) (restore func()) {
 				info.release = slices.ContainsFunc(s.Labels[key], func(l string) bool {
 					return slices.Contains(releaseLabels, l)
 				})
+				info.openable = !info.release && !s.NotOpenable[key]
+				info.url, info.headOID = key, headForTest
 			}
 			return info, nil
 		},
 	)
+	return func() { restoreFuncs(); lookupReviews = prevReviews }
 }
 
 // setFuncs は照会関数を差し替える。メモ化キャッシュも作り直し、DisableLookup の

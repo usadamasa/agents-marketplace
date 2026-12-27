@@ -202,6 +202,7 @@ func checkRules(input *hookInput, calls [][]string) *bashguard.Verdict {
 		queryDir = resolveWorkdir(input.Cwd)
 	}
 	rules.SetGHQueryDir(queryDir)
+	rules.SetSoleCommand(len(calls) == 1)
 
 	// opt-in の判定は settings ファイルの読み取りを伴う。大半の Bash 呼び出しは
 	// ask にすら当たらないので、最初に必要になるまで遅延させてキーごとに 1 回だけ評価する。
