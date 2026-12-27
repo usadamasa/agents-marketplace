@@ -127,6 +127,8 @@ jobs:
       - env:
           BATS_PLUGINS: ${{ needs.changes.outputs.bats-plugins }}
         run: jq -r '.[]' <<<"$BATS_PLUGINS" | xargs scripts/run-bats.sh
+      # scripts/ のテスト
+      - run: bats tests
 
   # shellcheck と actionlint は flake.nix の devShell のバージョンで回す。
   # actionlint は PATH の shellcheck で workflow の run: も検査する

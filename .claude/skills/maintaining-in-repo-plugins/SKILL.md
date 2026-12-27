@@ -73,6 +73,8 @@ claude plugin validate --strict .
 
 - 1 つ目は marketplace.json と、そこから辿れる plugin.json を検査する。`source` のディレクトリが無くても通る。
 - 2 つ目は相対パスの `source` を 1 つずつ `validate --strict` にかけ、ディレクトリが無ければ落ちる。
+  SKILL.md の `${user_config.<key>}` と `userConfig` の宣言の食い違いでも落ちる。
+  説明のための例は、キーを `KEY` と書けば検査の対象から外れる。
 - `ICON_MISSING` の警告は結果に影響しない。
 - `version` を上げ忘れても検査は落ちない。差分に `plugins/<name>/` があるなら、その `plugin.json` の差分も
   あるかを自分で見る。

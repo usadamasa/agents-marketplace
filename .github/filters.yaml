@@ -3,6 +3,7 @@
 shared:
   - '.github/**'
   - 'scripts/**'
+  - 'tests/**'
   - 'flake.nix'
   - 'flake.lock'
 plugins:
