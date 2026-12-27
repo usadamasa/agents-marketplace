@@ -8,6 +8,8 @@ opt-in が無くても、`gh pr edit [<PR>] [-R <owner>/<repo>] --add-label clau
 対象が番号・URL なら自分の作成した PR、
 書かない・ブランチ名ならプロジェクトのリポジトリのものと確定したときに限る。
 
+自分が所有するリポジトリの issue の作成と、自分が作った issue の編集も通る。範囲は [SKILL.md](../SKILL.md) の「自分のリポジトリの issue と CI の再実行」節が持つ。
+
 `gh pr ready <PR> [-R <owner>/<repo>]` も、次を全て確かめられたときは opt-in が無くても通る。ひとつでも欠けたら ask のまま。
 
 | 条件 | 理由 |

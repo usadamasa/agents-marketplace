@@ -215,6 +215,30 @@ func InProject(args []string) bool {
 	return true
 }
 
+// OwnedBySelf は repo の所有者が自分のアカウントだと確定したときだけ true を返す。
+// repo は -R の値か PR / issue の URL。空なら、gh と同じく GH_REPO、cwd の git remote の順に決める。
+func OwnedBySelf(repo string) bool {
+	if disabled || os.Getenv("GH_HOST") != "" {
+		return false
+	}
+	if repo == "" {
+		repo = os.Getenv("GH_REPO")
+	}
+	r, ok := parseTargetURL(repo)
+	switch {
+	case ok:
+	case repo != "":
+		r, ok = parseFullName(repo)
+	case workdir != "":
+		r, ok = projectRepo(workdir)
+	}
+	if !ok || !strings.EqualFold(r.Host, defaultHost) {
+		return false
+	}
+	self, err := lookups.selfLogin()
+	return err == nil && strings.EqualFold(r.Owner, self)
+}
+
 // sameGitRepo は 2 つのディレクトリが同じ git リポジトリ (worktree を含む) に属するかを返す。
 // 同じパスでも git に聞く。git 管理外のプロジェクトはリポジトリの一致を確かめられない。
 func sameGitRepo(a, b string) bool {
