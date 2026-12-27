@@ -186,8 +186,11 @@ func Capture(t Target, scale int) ([]byte, error) {
 }
 
 // runRex は rex を実行して stdout を返す。
+//
+// rex は PATH から引く。rex の置き場はホームの下で利用者の権限で書き換えられ、絶対パスで
+// 起動しても差し替えは防げない。PATH なら、rex が block の PATH に載せた置き場に従える。
 func runRex(args []string) ([]byte, error) {
-	// #nosec G204 -- 引数はセレクタのフラグと固定のサブコマンドだけ
+	// #nosec G204 -- rex を PATH から引く理由は上のコメント。引数はセレクタのフラグと固定のサブコマンドだけ
 	cmd := exec.Command("rex", args...)
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
