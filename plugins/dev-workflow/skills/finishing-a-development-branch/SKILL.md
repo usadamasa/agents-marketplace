@@ -98,22 +98,21 @@ gh run list --commit <sha> --json databaseId,workflowName,status,conclusion,crea
    | 状態 | すること |
    | ---- | ---- |
    | exit 0、count が 1、rev-parse の 2 行が同じ | 書き換えない。CI で通った commit がそのままマージされる |
-   | それ以外 (base が進んだ、PR の後に commit が増えた) | 手順 2、手順 3 を通し、dev-workflow:open-pr skill に従う |
+   | それ以外 (base が進んだ、PR の後に commit が増えた) | 手順 2、手順 3 を通し、dev-workflow:open-pr skill に従う。Draft の解除だけは open-pr skill で行わず、手順 6 の 3 で行う |
 
    push したら `git rev-parse HEAD` の sha を控える。CI の待ち方は手順 6 の 3 で決め、待つときは手順 5 の「CI を待つ」を使う。
 2. `gh pr list --base <branch> --state open` で、このブランチを base にしている PR を探す。あれば
    `gh pr edit <num> --base <マージ先>` で付け替える。stacked PR を畳むなら `gh stack merge --merge` を使う。
-3. Draft なら `gh pr ready <num>` で外す。Draft 解除はマージの指示に含まれる。Draft のままでは auto-merge を
-   付けられない (`Pull request is a draft (enablePullRequestAutoMerge)`)。続けて、リポジトリの設定と
-   base の必須チェックを見る。
+3. リポジトリの設定、base の必須チェック、PR が Draft かを見る。Draft でも、ここではまだ解除しない。
 
    ```bash
    gh api repos/{owner}/{repo} --jq .full_name,.allow_auto_merge,.delete_branch_on_merge
    gh api repos/{owner}/{repo}/rules/branches/<base-branch>
+   gh pr view <num> --json isDraft,headRefOid
    ```
 
    1 つ目のコマンドは 3 行を出す。その 1 行目 (`<owner>/<repo>`) を、下の `gh pr merge` の `--repo` に渡す。
-   後のコマンドの出力に `type` が `required_status_checks` の要素があれば、base に必須チェックがある。
+   2 つ目のコマンドの出力に `type` が `required_status_checks` の要素があれば、base に必須チェックがある。
    旧来の branch protection のリポジトリでは `gh api repos/{owner}/{repo}/branches/<base-branch>/protection` の
    `required_status_checks` を見る (`Branch not protected` の 404 なら無い)。
    マージ方式のフラグ (`<方式>`) はリポジトリの指示に従う。
@@ -122,6 +121,22 @@ gh run list --commit <sha> --json databaseId,workflowName,status,conclusion,crea
    | ---- | ---- |
    | 2 つの設定が `true` で、base に必須チェックがある | `gh pr merge <num> --repo <owner>/<repo> --auto <方式>` |
    | それ以外 | PR の最新の commit の run が通るのを手順 5 の「CI を待つ」で待ってから `gh pr merge <num> --repo <owner>/<repo> --delete-branch <方式>`。マージしたら手順 7 へ進む |
+
+   Draft が外れている PR では、表の `gh pr merge` だけを実行する。Draft の PR では、表の `gh pr merge` の前に解除をつなぎ、
+   1 回の Bash 呼び出しで実行する。Draft 解除はマージの指示に含まれる。Draft のままでは auto-merge を
+   付けられない (`Pull request is a draft (enablePullRequestAutoMerge)`)。
+
+   ```bash
+   gh pr ready <num> --repo <owner>/<repo> && gh pr merge <num> --repo <owner>/<repo> <表のフラグ> --match-head-commit <sha>
+   ```
+
+   - `<sha>` には、CI とレビューを確かめた commit の 40 桁の sha を渡す。`--auto` の行で CI を待たずに実行するときは、
+     手順 6 の 1 で控えた sha を渡す。PR の head が別の commit に変わっていれば、GitHub がマージを拒む。
+   - `--auto` を使わない行では、CI が通るのを Draft のまま待ってから実行する。
+   - Draft の間は CI の job を飛ばすリポジトリ (workflow に `draft` の条件か `ready_for_review` のトリガーがある) では、
+     Draft のまま待っても CI の結果を得られない。1 回にまとめず、`gh pr ready` の後に CI が通るのを待ってからマージする。
+   - 解除だけが成功してマージが失敗したら、`gh pr view <num> --json state,isDraft` で状態を確かめて、失敗の文と一緒に報告する。
+     Draft へ戻す操作と、別のマージ方法は試さない。
 
    `gh pr merge` には `--repo` を付ける。付けると gh は手元のブランチ削除 (マージ先への checkout と pull、
    `git branch -D`、ほかの worktree の `git worktree remove`) を飛ばし、`--delete-branch` ではリモートのブランチだけを消す。
@@ -156,6 +171,9 @@ gh run list --commit <sha> --json databaseId,workflowName,status,conclusion,crea
    別のプロセスが居る。commit や push の後に hook が裏で起こすプロセス (セキュリティレビューなど) は十数秒で終わるので、
    `sleep 20` を `run_in_background` で実行し、終わりの通知を受けてから同じ `remove` を呼び直す。3 回拒否されたら、
    `keep` で抜けず、拒否の文に出た process の番号を添えて依頼元へ返す。
+   アプリが作った worktree のように、`ExitWorktree` で元のチェックアウトへ戻れないときは、2 の代わりに次を行って 3 へ進む。
+   利用者の指示に、元のチェックアウトのマージ先だけを進める方法があれば従い、結果を報告する。無ければ、元のチェックアウトが
+   未同期であることを報告する。
 2. 元のチェックアウトのマージ先のブランチを origin に揃える。元のチェックアウトは、worktree を使ったなら 1 で戻った cwd、
    使っていなければ作業した cwd になる。どちらでも cwd で次を打つ。
 
