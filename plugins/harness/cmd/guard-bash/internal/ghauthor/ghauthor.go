@@ -89,7 +89,7 @@ func parseTarget(fields []string) (target, bool) {
 		return target{}, false
 	}
 	kind := fields[1]
-	if kind != "pr" && kind != "issue" {
+	if kind != "pr" && kind != "issue" && kind != restPRKind {
 		return target{}, false
 	}
 	arg := fields[3]
@@ -124,6 +124,15 @@ func parseRepoFlag(fields []string) (string, bool) {
 		return "", true
 	}
 	return *repo, fs.Changed("repo")
+}
+
+// restPRKind は gh api の REST で指した PR の target.kind。repo は owner/repo、arg は番号。
+const restPRKind = "rest-pr"
+
+// RESTPRArgs は gh api の REST のパスで指した PR を、この package の照会へ渡す argv にする。
+// 照会も REST で行う。gh pr view は GraphQL を使い、gh api しか使えない環境では失敗するため。
+func RESTPRArgs(repo, number string) []string {
+	return []string{"gh", restPRKind, "write", number, "--repo", repo}
 }
 
 // AuthoredBySelf は対象の作成者が自分だと確定したときだけ true を返す。
@@ -286,6 +295,13 @@ func authorOfCLI(t target) (authorInfo, error) {
 		}
 		return authorInfo{login: login, isBot: typ == "Bot"}, nil
 	}
+	if t.kind == restPRKind {
+		out, err := runGH("api", "repos/"+t.repo+"/pulls/"+t.arg, "--jq", restViewJQ)
+		if err != nil {
+			return authorInfo{}, err
+		}
+		return parseView(out)
+	}
 	args := []string{t.kind, "view", t.arg, "--json", viewFields(t.kind)}
 	if t.repo != "" {
 		args = append(args, "--repo", t.repo)
@@ -300,6 +316,12 @@ func authorOfCLI(t target) (authorInfo, error) {
 	}
 	return info, nil
 }
+
+// restViewJQ は REST の PR を gh pr view --json と同じ形に直す。無いフィールドは null になり、確かめられない扱いになる
+// (auto_merge だけは「無い」と「null」を分けられないので、キーがあるときだけ出す)。
+const restViewJQ = `{author: {login: .user.login, is_bot: (.user.type == "Bot")}, labels, ` +
+	`headRefName: .head.ref, headRefOid: .head.sha, url: .html_url} + ` +
+	`(if has("auto_merge") then {autoMergeRequest: .auto_merge} else {} end)`
 
 // viewFields は gh <kind> view の --json に渡すフィールド。ラベルや head を見るのは PR だけ。
 func viewFields(kind string) string {
@@ -419,7 +441,7 @@ func SetForTest(s Stub) (restore func()) {
 				return authorInfo{}, fmt.Errorf("stub: %s %s は未登録", t.kind, t.arg)
 			}
 			info := authorInfo{login: login, isBot: s.Bots[key]}
-			if t.kind == "pr" && !s.LabelsUnknown[key] {
+			if (t.kind == "pr" || t.kind == restPRKind) && !s.LabelsUnknown[key] {
 				info.labelsKnown = true
 				info.release = slices.ContainsFunc(s.Labels[key], func(l string) bool {
 					return slices.Contains(releaseLabels, l)

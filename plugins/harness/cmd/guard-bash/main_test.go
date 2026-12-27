@@ -303,7 +303,7 @@ func TestRunWithGHPRWritesOptIn(t *testing.T) {
 		},
 		{
 			name:         "deny は opt-in で覆らない (非 GET api)",
-			command:      "gh api -X PATCH repos/o/r/pulls/5 -f title=x",
+			command:      "gh api -X PATCH repos/o/r -f name=x",
 			wantContains: []string{`"permissionDecision":"deny"`},
 		},
 		{
