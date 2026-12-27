@@ -323,6 +323,25 @@ func authoredByBot(cl *argrule.Cmdline) bool   { return ghauthor.AuthoredByBot(c
 // confirmedNotReleasePR は対象がリリース PR でないと確定したか。opt-in の事前条件に付ける。
 func confirmedNotReleasePR(cl *argrule.Cmdline) bool { return ghauthor.ConfirmedNotReleasePR(cl.Args) }
 
+// readyOnly は PR 1 つの Draft を外すだけの `gh pr ready <target>` か。
+// Draft へ戻す --undo と、-R / --repo 以外のフラグが付く形は外れる。
+func readyOnly(cl *argrule.Cmdline) bool {
+	if cl.Args[0] != "gh" {
+		return false
+	}
+	_, pos, ok := argrule.ParseStrict(cl.Args[1:], func(fs *pflag.FlagSet) {
+		fs.StringP("repo", "R", "", "")
+	})
+	return ok && len(pos) == 3 && pos[0] == "pr" && pos[1] == "ready"
+}
+
+// readyTargetConfirmed は Draft の解除を opt-in なしで通してよい対象か。
+// ラベルの照会は GitHub への往復が増えるので、ほかの条件が揃ったときだけ行う。
+func readyTargetConfirmed(cl *argrule.Cmdline) bool {
+	return inProject(cl) && authoredBySelf(cl) && ghauthor.ConfirmedOpenable(cl.Args) &&
+		ghauthor.ProjectHasReviewLabel()
+}
+
 // closeDeletesBranch は `gh pr close` が --delete-branch (-d) を伴うか。
 //
 // pflag の解析結果ではなく字面を見る。-d を ghFlags に宣言すると、-d が値を取る
@@ -551,6 +570,15 @@ var Rules = &argrule.Group{
 				" (値 1 つだけで、ほかのフラグを伴わない。-R は可)", Fn: reviewRequestOnly},
 			Cond: reviewRequestTargetConfirmed,
 			Note: "番号・URL は自分が作成したもの、対象なし・ブランチ名はプロジェクトのリポジトリのもの",
+		},
+		// 自動レビューのあるリポジトリでは、peer のセッションが指摘を直して自分の PR を ready にするところまで
+		// 人の確認なしに進める。通すのは Draft の解除だけで、マージは Ask に残る。
+		// 対象を確定できない形はここで外れ、他人の PR は deny、それ以外は ask へ落ちる。
+		argrule.When{
+			Rule: argrule.Check{Desc: "gh pr ready <target> (-R は可、ほかのフラグは不可)", Fn: readyOnly},
+			Cond: readyTargetConfirmed,
+			Note: "ラベル claude-review のあるプロジェクトのリポジトリで自分が作成したもの。" +
+				"リリース PR (ラベル tagpr か head が tagpr-from-) と auto-merge を設定済みの PR を除く",
 		},
 		// -X GET / --method GET を明示した gh api は read-only。この形の -f/-F/--field は
 		// リクエストボディではなく query parameter になるため、下の「非 GET 判定」から外す

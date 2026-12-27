@@ -5,6 +5,7 @@ package main
 // gh の PR 書き込み操作 (edit / ready / merge / close / reopen) と issue 書き込み操作
 // (create / edit / close / reopen / pin / lock 系) は既定で ask に落ちる。信頼できる
 // プロジェクトに限ってこの ask をスキップするための opt-in をここで判定する。
+// 自動レビューのあるリポジトリでの自分の PR の ready など、opt-in なしで通る形は internal/rules/gh の Rules.Allow が持つ。
 // PR と issue は別々の環境変数で、片方を有効にしてももう片方は ask のまま。
 // opt-in を有効にしても ask に残る形がある。条件は internal/rules/gh の PROptIn / IssueOptIn が持つ。
 //

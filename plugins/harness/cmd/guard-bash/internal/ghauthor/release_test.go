@@ -107,9 +107,9 @@ func TestParseView(t *testing.T) {
 	}
 }
 
-// gh へ渡す --json のフィールドは kind で分ける。ラベルを見るのは PR だけ。
+// gh へ渡す --json のフィールドは kind で分ける。ラベル・head・auto-merge を見るのは PR だけ。
 func TestViewFields(t *testing.T) {
-	if got, want := viewFields("pr"), "author,labels"; got != want {
+	if got, want := viewFields("pr"), "author,labels,headRefName,autoMergeRequest"; got != want {
 		t.Errorf(`viewFields("pr") = %q, want %q`, got, want)
 	}
 	if got, want := viewFields("issue"), "author"; got != want {

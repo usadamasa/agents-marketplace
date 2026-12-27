@@ -77,6 +77,7 @@ push した commit の CI が通るのを待つ。落ちたら、Draft のまま
 | 状態 | 実行すること |
 | ---- | ---- |
 | ユーザーが `/open-pr` を呼んだか、Draft 解除かマージを指示した | `gh pr ready <num>` |
+| ユーザーの指示 (CLAUDE.md など) が Draft 解除を任せていて、その条件を満たしている | `gh pr ready <num>` |
 | それ以外 | Draft のままにする |
 
 ```bash
