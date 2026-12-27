@@ -39,28 +39,11 @@ const (
 // syncRepo は dir (本体 worktree) を fetch し、default branch の FF と worktree に出ているブランチの rebase を行う。
 // push・reset --hard・git config への書き込みはしない。止まった操作は abort して元の状態へ戻す。
 func syncRepo(dir string) RepoSync {
-	r := RepoSync{
-		Name:          repoName(dir),
-		Path:          dir,
-		Branches:      []BranchSync{},
-		StrayBranches: []string{},
-	}
-	if _, err := git(dir, "remote", "get-url", "origin"); err != nil {
-		r.Error = errNoOrigin
+	r, checkedOut := fetchRepo(dir)
+	if r.Error != "" {
 		return r
 	}
-	if out, err := gitRun(dir, "fetch", "origin"); err != nil {
-		r.Error = "fetch: " + out
-		return r
-	}
-	def := detectDefaultBranch(dir)
-	r.DefaultBranch = def
-
-	checkedOut, err := branchWorktrees(dir)
-	if err != nil {
-		r.Error = "for-each-ref: " + err.Error()
-		return r
-	}
+	def := r.DefaultBranch
 	r.Main = syncMain(dir, def, checkedOut[def])
 	_, hasDef := checkedOut[def]
 
@@ -82,6 +65,47 @@ func syncRepo(dir string) RepoSync {
 		}
 	}
 	return r
+}
+
+// syncRepoMainOnly は dir (本体 worktree) を fetch し、default branch の FF だけを行う。
+// ほかのブランチには触らず、FF で上書きや退避が要る未コミットの変更があれば FF をやめる。
+func syncRepoMainOnly(dir string) RepoSync {
+	r, checkedOut := fetchRepo(dir)
+	if r.Error != "" {
+		return r
+	}
+	wt := checkedOut[r.DefaultBranch]
+	// ignore 済みのファイルの上書き (git merge の既定) と、利用者の設定 merge.autoStash による stash を止める
+	r.Main = syncMain(dir, r.DefaultBranch, wt, "--no-overwrite-ignore", "--no-autostash")
+	updated := wt != "" && r.Main.Status == statusFastForwarded
+	r.Main.Worktree = &wt
+	r.Main.WorktreeUpdated = &updated
+	return r
+}
+
+// fetchRepo は dir を fetch し、default branch を埋めた結果の土台と、branchWorktrees の対応を返す。
+// 失敗は結果の Error に入れる。
+func fetchRepo(dir string) (RepoSync, map[string]string) {
+	r := RepoSync{
+		Name:          repoName(dir),
+		Path:          dir,
+		Branches:      []BranchSync{},
+		StrayBranches: []string{},
+	}
+	if _, err := git(dir, "remote", "get-url", "origin"); err != nil {
+		r.Error = errNoOrigin
+		return r, nil
+	}
+	if out, err := gitRun(dir, "fetch", "origin"); err != nil {
+		r.Error = "fetch: " + out
+		return r, nil
+	}
+	r.DefaultBranch = detectDefaultBranch(dir)
+	checkedOut, err := branchWorktrees(dir)
+	if err != nil {
+		r.Error = "for-each-ref: " + err.Error()
+	}
+	return r, checkedOut
 }
 
 // branchWorktrees はローカルブランチから、そのブランチが出ている worktree のパスへの対応を返す。
@@ -136,8 +160,8 @@ func rebasingBranch(wt string) string {
 }
 
 // syncMain は default branch を origin へ FF する。ブランチが出ている worktree があればそこで merge --ff-only し、
-// どこにも出ていなければ旧値を条件にした update-ref で ref だけを進める。
-func syncMain(dir, def, wt string) MainSync {
+// どこにも出ていなければ旧値を条件にした update-ref で ref だけを進める。mergeOpts は git merge へ足すオプション。
+func syncMain(dir, def, wt string, mergeOpts ...string) MainSync {
 	local, err := git(dir, "rev-parse", "--verify", "-q", "refs/heads/"+def)
 	if err != nil {
 		return MainSync{Status: statusSkipped, Reason: reasonNoLocalBranch}
@@ -156,7 +180,8 @@ func syncMain(dir, def, wt string) MainSync {
 		if operationInProgress(wt) {
 			return MainSync{Status: statusSkipped, Reason: reasonOperationInProgress}
 		}
-		if out, err := gitRun(wt, "merge", "--ff-only", remote); err != nil {
+		args := append([]string{"merge", "--ff-only"}, mergeOpts...)
+		if out, err := gitRun(wt, append(args, remote)...); err != nil {
 			return MainSync{Status: statusSkipped, Reason: reasonFFFailed, Detail: out}
 		}
 	} else if out, err := gitRun(dir, "update-ref", "-m", "repo-scan sync: fast-forward", "refs/heads/"+def, remote, local); err != nil {
@@ -404,7 +429,15 @@ func mainWorktreeOf(path string) (string, error) {
 
 // runSync は対象のリポジトリを同期し、結果の JSON を w に書く。
 // repoArg があればその 1 本だけを (scan の対象でなくても) 同期する。無ければ scan の対象を全件同期する。
-func runSync(w io.Writer, owners []string, repoArg string) error {
+// mainOnly は default branch の FF だけを行い、repoArg を必須にする。
+func runSync(w io.Writer, owners []string, repoArg string, mainOnly bool) error {
+	if mainOnly && repoArg == "" {
+		return errors.New("--main-only requires a repository argument")
+	}
+	sync := syncRepo
+	if mainOnly {
+		sync = syncRepoMainOnly
+	}
 	var targets []string
 	if repoArg != "" {
 		if len(owners) > 0 {
@@ -434,7 +467,7 @@ func runSync(w io.Writer, owners []string, repoArg string) error {
 
 	res := SyncResult{SyncedAt: time.Now().Format(time.RFC3339), Repos: []RepoSync{}}
 	for _, p := range targets {
-		res.Repos = append(res.Repos, syncRepo(p))
+		res.Repos = append(res.Repos, sync(p))
 	}
 	return writeJSON(w, res)
 }

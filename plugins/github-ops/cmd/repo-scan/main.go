@@ -35,20 +35,23 @@ func newRootCmd() *cobra.Command {
 
 func newSyncCmd() *cobra.Command {
 	var owners []string
+	var mainOnly bool
 	cmd := &cobra.Command{
 		Use:   "sync [repo]",
 		Short: "fetch・default branch の FF・worktree のブランチの rebase を行い、結果を JSON で出す",
 		Long: "repo を省くと、scan の対象のリポジトリを全件同期する。\n" +
-			"repo には ghq のリポジトリ名 (name、owner/name、host/owner/name) かパスを渡す。scan の対象でなくても同期する。",
+			"repo には ghq のリポジトリ名 (name、owner/name、host/owner/name) かパスを渡す。scan の対象でなくても同期する。\n" +
+			"--main-only は repo の指定が要る。fetch と default branch の FF だけを行い、ほかのブランチには触らない。",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			repoArg := ""
 			if len(args) == 1 {
 				repoArg = args[0]
 			}
-			return runSync(cmd.OutOrStdout(), owners, repoArg)
+			return runSync(cmd.OutOrStdout(), owners, repoArg, mainOnly)
 		},
 	}
+	cmd.Flags().BoolVar(&mainOnly, "main-only", false, "fetch と default branch の FF だけを行う (repo の指定が要る)")
 	cmd.Flags().StringArrayVar(&owners, "owner", nil, "repo を省いたときの対象を ghq パスの owner で絞り込む (繰り返し指定可)")
 	return cmd
 }

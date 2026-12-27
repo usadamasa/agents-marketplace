@@ -53,12 +53,16 @@ type RepoSync struct {
 }
 
 // MainSync は default branch の FF の結果。Old と New はキャッチアップの range に使う。
+// Worktree と WorktreeUpdated は --main-only のときだけ入る。Worktree は default branch が出ている
+// worktree のパスで、どこにも出ていなければ空文字になる。
 type MainSync struct {
-	Status string `json:"status"`
-	Reason string `json:"reason,omitempty"`
-	Detail string `json:"detail,omitempty"`
-	Old    string `json:"old,omitempty"`
-	New    string `json:"new,omitempty"`
+	Status          string  `json:"status"`
+	Reason          string  `json:"reason,omitempty"`
+	Detail          string  `json:"detail,omitempty"`
+	Old             string  `json:"old,omitempty"`
+	New             string  `json:"new,omitempty"`
+	Worktree        *string `json:"worktree,omitempty"`
+	WorktreeUpdated *bool   `json:"worktree_updated,omitempty"`
 }
 
 // BranchSync は worktree に出ているブランチの rebase の結果。
