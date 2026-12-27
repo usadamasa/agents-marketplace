@@ -100,7 +100,7 @@ gh run list --commit <sha> --json databaseId,workflowName,status,conclusion,crea
    | exit 0、count が 1、rev-parse の 2 行が同じ | 書き換えない。CI で通った commit がそのままマージされる |
    | それ以外 (base が進んだ、PR の後に commit が増えた) | 手順 2、手順 3 を通し、dev-workflow:open-pr skill に従う。Draft の解除だけは open-pr skill で行わず、手順 6 の 3 で行う |
 
-   push したら `git rev-parse HEAD` の sha を控える。CI の待ち方は手順 6 の 3 で決め、待つときは手順 5 の「CI を待つ」を使う。
+   どちらの行でも、済んだら `git rev-parse HEAD` の sha を控える。CI の待ち方は手順 6 の 3 で決め、待つときは手順 5 の「CI を待つ」を使う。
 2. `gh pr list --base <branch> --state open` で、このブランチを base にしている PR を探す。あれば
    `gh pr edit <num> --base <マージ先>` で付け替える。stacked PR を畳むなら `gh stack merge --merge` を使う。
 3. リポジトリの設定、base の必須チェック、PR が Draft かを見る。Draft でも、ここではまだ解除しない。
@@ -130,8 +130,9 @@ gh run list --commit <sha> --json databaseId,workflowName,status,conclusion,crea
    gh pr ready <num> --repo <owner>/<repo> && gh pr merge <num> --repo <owner>/<repo> <表のフラグ> --match-head-commit <sha>
    ```
 
-   - `<sha>` には、CI とレビューを確かめた commit の 40 桁の sha を渡す。`--auto` の行で CI を待たずに実行するときは、
-     手順 6 の 1 で控えた sha を渡す。PR の head が別の commit に変わっていれば、GitHub がマージを拒む。
+   - `<sha>` には、手順 6 の 1 で控えた sha を 40 桁のまま渡す。レビューを確かめた commit と、CI を待ったならその commit も、
+     この sha と同じになる。`headRefOid` がこの sha と違えば、実行せずに止めて報告する (push の直後は手順 5 の
+     「CI を待つ」のとおり取り直す)。確かめた後に PR の head が変わっていれば、GitHub がマージを拒む。
    - `--auto` を使わない行では、CI が通るのを Draft のまま待ってから実行する。
    - Draft の間は CI の job を飛ばすリポジトリ (workflow に `draft` の条件か `ready_for_review` のトリガーがある) では、
      Draft のまま待っても CI の結果を得られない。1 回にまとめず、`gh pr ready` の後に CI が通るのを待ってからマージする。
