@@ -26,6 +26,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 
@@ -34,6 +35,7 @@ import (
 	"github.com/usadamasa/agents-marketplace/plugins/harness/cmd/guard-bash/internal/ghauthor"
 	"github.com/usadamasa/agents-marketplace/plugins/harness/cmd/guard-bash/internal/rules"
 	"github.com/usadamasa/agents-marketplace/plugins/harness/cmd/guard-bash/internal/rules/envbypass"
+	"github.com/usadamasa/agents-marketplace/plugins/harness/cmd/guard-bash/internal/rules/git"
 	"github.com/usadamasa/agents-marketplace/plugins/harness/cmd/guard-bash/internal/rules/golang"
 	"github.com/usadamasa/agents-marketplace/plugins/harness/cmd/guard-bash/internal/rules/nix"
 	"github.com/usadamasa/agents-marketplace/plugins/harness/cmd/guard-bash/internal/rules/sandboxexcluded"
@@ -146,9 +148,27 @@ func evaluate(input *hookInput) *bashguard.Verdict {
 	// 破壊的操作の deny は形の deny より先に返す。形を先に返すと、素の形へ実行し直させた後で
 	// もう一度 deny することになり、止めた本当の理由が後回しになる。ask は最後に返す
 	// (先に返すと、承認された時点で照合の外れた形のまま sandbox 内で走る)。
-	ruled := checkRules(input, bashguard.CommandArgs(file))
+	calls := bashguard.CommandArgs(file)
+	// checkRules は cd の後ろのコマンドだけ照会を止める。関数とループは cd より前に書いたコマンドを
+	// 後から実行しうるので、cd がどこかにあれば最初から止める。
+	if slices.ContainsFunc(calls, bashguard.ChangesDir) && bashguard.RunsOutOfOrder(file) {
+		ghauthor.DisableLookup()
+		rules.DisableGitLookup()
+	}
+	ruled := checkRules(input, calls)
 	if ruled != nil && ruled.Decision == "deny" {
 		return ruled
+	}
+	if v := git.HooksPath(cmd, file); v != nil {
+		return v
+	}
+	if v := rules.CurlConfigDir(cmd, file); v != nil {
+		if v.Decision == "deny" {
+			return v
+		}
+		if ruled == nil {
+			ruled = v
+		}
 	}
 	if v := golang.ModuleTrust(file); v != nil {
 		return v
@@ -223,10 +243,10 @@ func checkRules(input *hookInput, calls [][]string) *bashguard.Verdict {
 	var ask *bashguard.Verdict
 	for _, args := range calls {
 		cmd := strings.Join(args, " ")
-		// cd を挟んだ後ろのコマンドは、どのリポジトリで動くか分からない。
+		// cd を挟んだ後ろのコマンドと env -C の中のコマンドは、どのリポジトリで動くか分からない。
 		// カレントリポジトリへ作成者を問い合わせると、同じ番号の別の PR を
 		// 見て「自分のもの」と誤判定しうるため、以降は照会を止めて ask に落とす。
-		if len(args) > 0 && (args[0] == "cd" || args[0] == "pushd" || args[0] == "popd") {
+		if bashguard.ChangesDir(args) {
 			ghauthor.DisableLookup()
 			rules.DisableGitLookup()
 		}

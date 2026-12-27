@@ -76,6 +76,7 @@ var Rules = &argrule.Group{
 // globalOptsWithValue は値を 1 つ取る git のグローバルオプション。
 var globalOptsWithValue = map[string]bool{
 	"-C": true, "-c": true, "--git-dir": true, "--work-tree": true, "--namespace": true, "--exec-path": true,
+	"--config-env": true,
 }
 
 // verbArgs はグローバルオプションを読み飛ばして、git の verb とそれ以降の引数を返す。

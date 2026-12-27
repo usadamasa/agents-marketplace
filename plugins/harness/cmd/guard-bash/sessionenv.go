@@ -11,6 +11,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
+
+	"github.com/usadamasa/agents-marketplace/plugins/harness/cmd/guard-bash/internal/bashguard"
+	"github.com/usadamasa/agents-marketplace/plugins/harness/cmd/guard-bash/internal/envwalk"
 )
 
 // envAssignPattern は shell の文の頭にある代入 (`export NAME=`、`NAME=`) の名前に当たる。
@@ -51,9 +55,39 @@ func sessionEnvAssigns(sessionID string) (names []string, ok bool) {
 		if err != nil {
 			return nil, false
 		}
-		for _, m := range envAssignPattern.FindAllSubmatch(data, -1) {
-			names = append(names, string(m[1]))
+		found, ok := scriptAssigns(string(data))
+		if !ok {
+			return nil, false
 		}
+		names = append(names, found...)
 	}
 	return names, true
+}
+
+// scriptAssigns は script が代入する環境変数の名前を返す。
+// 構文を読めないか、別のファイルやコマンドの出力を読み込む script は、何を代入するか決まらないので ok が false。
+func scriptAssigns(script string) (names []string, ok bool) {
+	file, err := bashguard.Parse(script)
+	if err != nil {
+		return nil, false
+	}
+	ok = true
+	envwalk.Walk(script, file, envwalk.Visitor{
+		Assign: func(name, _ string) *bashguard.Verdict {
+			names = append(names, name)
+			return nil
+		},
+		Call: func(_ string, args []string) *bashguard.Verdict {
+			// 展開を含む引数は空文字になっている。
+			if args[0] == "source" || args[0] == "." || args[0] == "eval" && slices.Contains(args, "") {
+				ok = false
+			}
+			return nil
+		},
+	})
+	// 構文木は引用符の中の行を代入と読まない。字面で当たる名前も足し、止める範囲を狭めない。
+	for _, m := range envAssignPattern.FindAllStringSubmatch(script, -1) {
+		names = append(names, m[1])
+	}
+	return names, ok
 }

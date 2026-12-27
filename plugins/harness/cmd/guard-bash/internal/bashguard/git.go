@@ -24,6 +24,9 @@ var gitConfigReadFlags = map[string]bool{
 	"--list": true, "--show-origin": true, "--show-scope": true, "-l": true,
 }
 
+// IsGitConfigReadFlag は a が git config を読み取りに留めるオプションかを返す。
+func IsGitConfigReadFlag(a string) bool { return gitConfigReadFlags[a] }
+
 // gitConfigWriteFlags は書き込みを起こすオプション。
 var gitConfigWriteFlags = map[string]bool{
 	"--global": true, "--local": true, "--system": true, "--worktree": true,

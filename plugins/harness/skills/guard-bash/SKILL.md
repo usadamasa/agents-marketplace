@@ -56,7 +56,8 @@ opt-in なしで通す `gh pr ready` では、gh の側でも両方を見る。
 
 | ask になる形 | 照会が効く書き方 |
 | ---- | ---- |
-| chain の途中に `cd` / `pushd` / `popd` がある | 対象のリポジトリを cwd にして、素の 1 文で実行する |
+| chain の途中に `cd` / `pushd` / `popd` がある (`command cd` や `builtin cd` も同じ)、`env -C` や `find -execdir` で実行する | 対象のリポジトリを cwd にして、素の 1 文で実行する |
+| 関数の定義かループがあるコマンドの、どこかに `cd` がある | 同上 |
 | `git -C` / `--git-dir` / `--work-tree` 付き、`GIT_DIR` / `GIT_CONFIG_*` の代入 | 同上 |
 | `GH_REPO` / `GH_HOST` の代入 | `-R <owner>/<repo>` で対象を渡す |
 | 引数に変数やコマンド置換がある (`git push origin "$BRANCH"`) | ブランチ名や番号を字面で書く |
@@ -67,6 +68,19 @@ opt-in なしで通す `gh pr ready` では、gh の側でも両方を見る。
 `.envrc` などが `GH_REPO` / `GH_HOST` / `GIT_DIR` を Bash のシェルにだけ載せているセッションでは、
 どの書き方でも ask になる。hook から値が見えないためで、実行し直しても通らない。
 ユーザーの確認を受けて進め、どの変数が載っているかをユーザーへ伝える。
+
+env ファイル (`CLAUDE_ENV_FILE`) が別のファイルやコマンドの出力を読み込む (`source`、`eval "$(...)"`) か、
+構文として読めないときも、何が載るか決まらないので同じ扱いになる。
+
+### 設定の置き場を差し替える形
+
+git の hook を飛ばす形と、引数に現れないオプションを curl へ足せる形も止める。この判定は `-rules-doc` の一覧に無い。
+
+| 止まる書き方 | 判定 | 通る書き方 |
+| ---- | ---- | ---- |
+| `core.hooksPath` を `git -c`、`--config-env`、`GIT_CONFIG_KEY_<n>`、`GIT_CONFIG_PARAMETERS`、`git config` で差し替える | deny | 差し替えを外し、hook が落ちる原因を直す |
+| `CURL_HOME` を代入する | deny | 要るオプションを curl の引数に書く |
+| `HOME` か `XDG_CONFIG_HOME` を代入したコマンドの中で curl を実行する | ask | curl を別のコマンドに分ける |
 
 ### 作成者と添付で決まる判定
 
