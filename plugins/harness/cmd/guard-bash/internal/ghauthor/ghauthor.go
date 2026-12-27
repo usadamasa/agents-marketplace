@@ -89,7 +89,7 @@ func parseTarget(fields []string) (target, bool) {
 		return target{}, false
 	}
 	kind := fields[1]
-	if kind != "pr" && kind != "issue" && kind != restPRKind {
+	if kind != "pr" && kind != "issue" && kind != restPRKind && kind != restIssueKind {
 		return target{}, false
 	}
 	arg := fields[3]
@@ -133,6 +133,24 @@ const restPRKind = "rest-pr"
 // 照会も REST で行う。gh pr view は GraphQL を使い、gh api しか使えない環境では失敗するため。
 func RESTPRArgs(repo, number string) []string {
 	return []string{"gh", restPRKind, "write", number, "--repo", repo}
+}
+
+// restIssueKind は gh api の REST のパス issues/{n} で指した issue か PR の target.kind。
+const restIssueKind = "rest-issue"
+
+// RESTIssueArgs は RESTPRArgs と同じことを、issues/{n} のパスに行う。
+// GitHub は PR も issues/{n} で受け付けるので、issue だと言い切るには ConfirmedIssue も見る。
+func RESTIssueArgs(repo, number string) []string {
+	return []string{"gh", restIssueKind, "write", number, "--repo", repo}
+}
+
+// issueURLRe は issue の URL。PR は issue として照会しても /pull/<n> の URL が返る。
+var issueURLRe = regexp.MustCompile(`/issues/[0-9]+$`)
+
+// ConfirmedIssue は対象が PR ではなく issue だと確定したときだけ true を返す。
+func ConfirmedIssue(args []string) bool {
+	info, ok := authorOnly(args)
+	return ok && issueURLRe.MatchString(info.url)
 }
 
 // AuthoredBySelf は対象の作成者が自分だと確定したときだけ true を返す。
@@ -216,8 +234,9 @@ type authorInfo struct {
 	release bool
 	// openable は Draft を外しても別の操作の引き金にならないと確定したか。PR のときだけ true になる (ready.go)。
 	openable bool
-	// url と headOID は PR の URL と head の完全な SHA。PR のときだけ入る。
-	url     string
+	// url は PR / issue の URL。
+	url string
+	// headOID は head の完全な SHA。PR のときだけ入る。
 	headOID string
 }
 
@@ -302,6 +321,14 @@ func authorOfCLI(t target) (authorInfo, error) {
 		}
 		return parseView(out)
 	}
+	if t.kind == restIssueKind {
+		out, err := runGH("api", "repos/"+t.repo+"/issues/"+t.arg, "--jq",
+			`{author: {login: .user.login, is_bot: (.user.type == "Bot")}, url: .html_url}`)
+		if err != nil {
+			return authorInfo{}, err
+		}
+		return parseView(out)
+	}
 	args := []string{t.kind, "view", t.arg, "--json", viewFields(t.kind)}
 	if t.repo != "" {
 		args = append(args, "--repo", t.repo)
@@ -328,7 +355,7 @@ func viewFields(kind string) string {
 	if kind == "pr" {
 		return "author,labels,headRefName,headRefOid,autoMergeRequest,url"
 	}
-	return "author"
+	return "author,url"
 }
 
 // parseView は gh pr view / gh issue view の --json 出力を読む。
@@ -415,11 +442,22 @@ type Stub struct {
 	NotOpenable map[string]bool
 	// LowRisk は、自動レビューが最新の commit を risk: low と判定した PR として扱うキー。未登録は「レビューが無い」扱い。
 	LowRisk map[string]bool
+	// PRs は、issue の番号として照会すると PR だと分かるキー。
+	PRs map[string]bool
+	// Runs は workflow run の id から照会の結果への対応。未登録は「照会できない」扱い。
+	Runs map[string]Run
 }
 
 // SetForTest は照会を stub に差し替え、元へ戻す関数を返す。
 func SetForTest(s Stub) (restore func()) {
-	prevReviews := lookupReviews
+	prevReviews, prevRun := lookupReviews, lookupRun
+	lookupRun = func(_, id string) (Run, error) {
+		r, ok := s.Runs[id]
+		if !ok {
+			return Run{}, fmt.Errorf("stub: run %s は未登録", id)
+		}
+		return r, nil
+	}
 	// url には対象のキーを入れてあるので、照会先の PR をそのまま引ける。
 	lookupReviews = func(url string) (string, error) {
 		if !s.LowRisk[url] {
@@ -449,10 +487,16 @@ func SetForTest(s Stub) (restore func()) {
 				info.openable = !info.release && !s.NotOpenable[key]
 				info.url, info.headOID = key, headForTest
 			}
+			if t.kind == "issue" || t.kind == restIssueKind {
+				info.url = "https://github.com/o/r/issues/1"
+				if s.PRs[key] {
+					info.url = "https://github.com/o/r/pull/1"
+				}
+			}
 			return info, nil
 		},
 	)
-	return func() { restoreFuncs(); lookupReviews = prevReviews }
+	return func() { restoreFuncs(); lookupReviews, lookupRun = prevReviews, prevRun }
 }
 
 // setFuncs は照会関数を差し替える。メモ化キャッシュも作り直し、DisableLookup の

@@ -14,8 +14,13 @@ func TestEvaluateGhAPIPRWrite(t *testing.T) {
 			"rest-pr 5":   "octocat",
 			"rest-pr 77":  "someone-else",
 			"rest-pr 501": "dependabot[bot]",
+			// PR は issues/{n} のパスでも指せる
+			"rest-issue 5":   "octocat",
+			"rest-issue 77":  "someone-else",
+			"rest-issue 501": "dependabot[bot]",
 		},
-		Bots: map[string]bool{"rest-pr 501": true},
+		Bots: map[string]bool{"rest-pr 501": true, "rest-issue 501": true},
+		PRs:  map[string]bool{"rest-issue 5": true, "rest-issue 77": true, "rest-issue 501": true},
 	}))
 	runEvalCases(t, []evalCase{
 		// gh pr create
@@ -46,7 +51,7 @@ func TestEvaluateGhAPIPRWrite(t *testing.T) {
 		{"本文に close を混ぜる", "gh api -X PATCH repos/o/r/pulls/5 -f body=b -f state=closed", Ask, false},
 		{"他人の PR の close", "gh api -X PATCH repos/o/r/pulls/77 -f state=closed", Deny, false},
 		{"PATCH のフィールド無し", "gh api -X PATCH repos/o/r/pulls/5", Deny, false},
-		{"issue の PATCH は対象外", "gh api -X PATCH repos/o/r/issues/5 -f state=closed", Deny, false},
+		{"issue のパスで自分の PR を close", "gh api -X PATCH repos/o/r/issues/5 -f state=closed", Ask, false},
 
 		// gh pr edit --add-assignee | --remove-assignee
 		{"assignee を足す", "gh api -X POST repos/o/r/issues/5/assignees -f 'assignees[]=octocat'", Pass, true},

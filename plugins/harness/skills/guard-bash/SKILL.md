@@ -40,7 +40,8 @@ ask には 2 種類ある。
 
 | 判定 | 照会 |
 | ---- | ---- |
-| PR / issue が自分の作成か、リリース PR か、auto-merge を設定済みか | `gh pr view --json author,labels,headRefName,headRefOid,autoMergeRequest,url`、`gh api user`。`gh api` で指した PR は `gh api repos/<owner>/<repo>/pulls/<n>` |
+| PR / issue が自分の作成か、リリース PR か、auto-merge を設定済みか | `gh pr view --json author,labels,headRefName,headRefOid,autoMergeRequest,url`、`gh api user`。`gh api` で指した PR / issue は `gh api repos/<owner>/<repo>/pulls/<n>` か `.../issues/<n>` |
+| 再実行する run が PR の検査か | `gh api repos/<owner>/<repo>/actions/runs/<id>` |
 | 自動レビューが今の head を `risk: low` と判定したか (`gh pr ready` のとき) | `gh api repos/<owner>/<repo>/pulls/<n>/reviews` |
 | gh の対象がプロジェクトのリポジトリか | cwd とプロジェクトの `git-common-dir` |
 | push する名前がタグか | `git for-each-ref refs/tags/<name>` |
@@ -95,6 +96,27 @@ git の hook を飛ばす形と、引数に現れないオプションを curl �
 deny の行と `--attach` の行は、opt-in が成立していても判定が変わらない。
 `--attach` はローカルのファイルを GitHub へ上げるので、確認ではどのファイルが出ていくかを見る。
 
+### 自分のリポジトリの issue と CI の再実行
+
+自分のアカウントが所有するリポジトリでは、次の操作が opt-in なしで通る。`gh api` の形も同じになる。
+
+| 操作 | 通る形 |
+| ---- | ---- |
+| issue の作成 | `gh issue create`、`POST repos/<owner>/<repo>/issues` |
+| 自分が作った issue の編集 (題、本文、assignee、ラベル、milestone、type) | `gh issue edit <n>`、`PATCH .../issues/<n>`、`.../issues/<n>/labels` |
+| 自分が起こした PR の検査の再実行 | `POST .../actions/runs/<id>/rerun-failed-jobs`、`.../rerun` (フィールドは付けない) |
+
+issue の close・reopen・delete・transfer は ask になる。PR の番号へのラベルは、issue のパスで書いても ask になる。
+
+`gh api` での再実行が通るのは、event が `pull_request` の run と CodeQL の run だけになる。次の run は ask になる。
+
+| run | 再実行で起きること |
+| ---- | ---- |
+| main への push の run (gh-manage の Settings、tagpr など) | 設定の反映やリリースが進む |
+| 自動レビュー (claude-review) | 回数の上限に数えられずに Claude を呼ぶ |
+| 手動か定期で起動した run | Claude を呼ぶ評価や、更新の PR の作成が動く |
+| bot が起こした run | 検査が通ると、予約済みの auto-merge がマージやリリースを進めうる |
+
 ### gh pr と同じ操作を gh api で行う
 
 `gh pr` は GraphQL を使うので、REST しか通らない環境 (Claude Code のクラウドのセッション) では失敗する。
@@ -105,13 +127,13 @@ deny の行と `--attach` の行は、opt-in が成立していても判定が�
 | PR の作成 | `POST repos/<owner>/<repo>/pulls` | 通る |
 | コメント | `POST .../issues/<n>/comments` | 通る |
 | 題・本文 | `PATCH .../pulls/<n>` に `title` / `body` だけ | 自分の PR なら通る |
-| assignee | `POST` / `DELETE .../issues/<n>/assignees` | 自分の PR なら通る |
+| assignee | `POST` / `DELETE .../issues/<n>/assignees` | 自分の PR / issue なら通る |
 | `claude-review` の付け外し | `POST .../issues/<n>/labels`、`DELETE .../issues/<n>/labels/claude-review` | 自分の PR なら通る |
 | Draft の解除 | `POST .../pulls/<n>/ccr/ready_for_review` (クラウドのセッション専用) | `gh pr ready` と同じ条件で通る。外れたら ask |
 | マージ | `PUT .../pulls/<n>/merge` | ask |
 | close、reopen、base、ほかのラベル、Draft へ戻す | `PATCH .../pulls/<n>`、`.../labels`、`.../ccr/convert_to_draft` | ask |
 
-- 他人の PR への書き込みは、コメントを除いて deny になる。
+- 他人の PR / issue への書き込みは、コメントを除いて deny になる。
 - フィールドは `-f` / `-F` で渡す。ファイルから読めるのは `-F body=@<file>` だけになる。
 - `--input`、`--header`、`--hostname` を付けた形と、owner / repo を `{owner}` / `{repo}` で書いた形は deny になる。
 - opt-in は `gh pr` の形にだけ効き、`gh api` の ask は省けない。

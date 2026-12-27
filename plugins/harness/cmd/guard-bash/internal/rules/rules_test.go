@@ -665,7 +665,7 @@ func TestEvaluateGh(t *testing.T) {
 		{"api パス先行の -X GET", "gh api search/repositories -X GET -f q=cli", Pass, true},
 		{"api -X GET と --jq", "gh api -X GET repos/o/r -f per_page=1 --jq '.name'", Pass, true},
 		// 明示 GET の allow は 1 行に閉じる。改行で非 GET を続けても素通ししない
-		{"api -X GET の後に改行で POST", "gh api -X GET repos/o/r\ngh api -X POST repos/o/r/issues -f title=t", Deny, false},
+		{"api -X GET の後に改行で POST", "gh api -X GET repos/o/r\ngh api -X POST repos/o/r/milestones -f title=t", Deny, false},
 		{"api -X GET の後に改行で auth", "gh api -X GET repos/o/r\ngh auth token", Deny, false},
 		// GETX のような別メソッド名は明示 GET とみなさない
 		{"api -X GETX", "gh api -X GETX repos/o/r -f a=b", Deny, false},
@@ -691,7 +691,7 @@ func TestEvaluateGh(t *testing.T) {
 		{"release delete", "gh release delete v1.0.0 --yes", Deny, false},
 		{"secret set", "gh secret set FOO --body bar", Deny, false},
 		{"ssh-key add", "gh ssh-key add ~/.ssh/id_ed25519.pub", Deny, false},
-		{"api -X POST", "gh api -X POST repos/owner/repo/issues -f title=t", Deny, false},
+		{"api -X POST", "gh api -X POST repos/owner/repo/milestones -f title=t", Deny, false},
 		{"api --method DELETE", "gh api --method DELETE repos/owner/repo/issues/1", Deny, false},
 		{"api フィールド付き (デフォルト POST)", "gh api repos/owner/repo/labels -f name=bug", Deny, false},
 		{"api --input", "gh api repos/o/r/dispatches --input payload.json", Deny, false},
@@ -739,14 +739,14 @@ func TestEvaluateGh(t *testing.T) {
 		{"api replies へ DELETE", "gh api -X DELETE repos/o/r/pulls/5/comments/123/replies", Deny, false},
 		{"api review comment へ PUT", "gh api -X PUT repos/o/r/pulls/comments/123 -f body=hi", Deny, false},
 		{"api review comment の id が数値でない", "gh api -X DELETE repos/o/r/pulls/comments/abc", Deny, false},
-		{"api 返信の後に改行で POST", "gh api repos/o/r/pulls/5/comments/123/replies -f body=hi\ngh api -X POST repos/o/r/issues -f title=t", Deny, false},
+		{"api 返信の後に改行で POST", "gh api repos/o/r/pulls/5/comments/123/replies -f body=hi\ngh api -X POST repos/o/r/milestones -f title=t", Deny, false},
 
 		// api: PR review の新規作成 (inline comment を含む一括投稿) も deny ではなく ask
 		{"api review 作成 -X POST", "gh api -X POST repos/o/r/pulls/701/reviews --input ./tmp/review.json", Ask, false},
 		{"api review 作成 パスをクォート", "gh api --method POST 'repos/{owner}/{repo}/pulls/701/reviews' --input ./tmp/review.json", Ask, false},
 		// ceiling: 改行を挟むと 1 行の形でなくなり、review 作成と判定できないまま
 		// 後続行の POST が deny に引っかかる (返信と同じ ceiling)。
-		{"api review 作成の後に改行で POST", "gh api repos/o/r/pulls/701/reviews --input ./tmp/review.json\ngh api -X POST repos/o/r/issues -f title=t", Deny, false},
+		{"api review 作成の後に改行で POST", "gh api repos/o/r/pulls/701/reviews --input ./tmp/review.json\ngh api -X POST repos/o/r/milestones -f title=t", Deny, false},
 		// submit (events) と本文の更新も ask
 		{"api review submit (events)", "gh api -X POST repos/o/r/pulls/701/reviews/123/events -f event=APPROVE", Ask, false},
 		{"api review 本文の更新", "gh api -X PUT repos/o/r/pulls/701/reviews/123 -f body=x", Ask, false},

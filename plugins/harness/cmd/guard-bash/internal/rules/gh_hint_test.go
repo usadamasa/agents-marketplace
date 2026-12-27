@@ -14,7 +14,7 @@ func TestGHAPIWriteDenyHintsAlternative(t *testing.T) {
 		cmd      string
 		wantHint bool
 	}{
-		{"issue の作成", "gh api -X POST repos/o/r/issues -f title=t", true},
+		{"milestone の作成", "gh api -X POST repos/o/r/milestones -f title=t", true},
 		{"review の dismiss", "gh api -X PUT repos/o/r/pulls/5/reviews/123/dismissals -f message=x", true},
 		{"gh auth login", "gh auth login", false},
 		{"機微情報のエンドポイント", "gh api user/keys", false},

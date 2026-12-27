@@ -170,8 +170,8 @@ func reviewCommentByOther(cl *argrule.Cmdline) bool {
 const apiWriteHint = "gh api の書き込みで確認を経て通るのは、PR review (POST .../pulls/{n}/comments・" +
 	".../pulls/{n}/reviews・.../reviews/{id}/events、PUT .../reviews/{id}、PATCH / DELETE .../pulls/comments/{id})、" +
 	"sub-issue の登録・並べ替え、Discussion の updateDiscussion mutation です。" +
-	"PR の作成・コメント・編集は、gh pr のサブコマンドか、同じ操作の REST (フィールドは -f / -F で渡し、--input は使わない) で行ってください。" +
-	"issue の作成・編集は gh issue のサブコマンドを使ってください"
+	"PR と issue の作成・コメント・編集は、gh pr / gh issue のサブコマンドか、同じ操作の REST (フィールドは -f / -F で渡し、--input は使わない) で行ってください。" +
+	"CI の再実行は POST .../actions/runs/{id}/rerun か rerun-failed-jobs をフィールド無しで実行してください"
 
 // isSubIssueWrite は sub-issue の登録 (POST repos/{o}/{r}/issues/{n}/sub_issues、
 // フィールドは sub_issue_id だけ) か並べ替え (PATCH .../sub_issues/priority、
@@ -222,10 +222,10 @@ func subIssueParentBySelf(cl *argrule.Cmdline) bool {
 }
 
 // notAPIWriteException は deny の事前条件。PR review の書き込み、
-// sub-issue の登録・並べ替え、Discussion の updateDiscussion mutation、gh pr と同じ操作の REST のどれでもない
+// sub-issue の登録・並べ替え、Discussion の updateDiscussion mutation、gh pr / gh issue と同じ操作の REST、run の再実行のどれでもない
 // 形だけを deny に残す (当たる形は下の ask が受け止める)。
 func notAPIWriteException(cl *argrule.Cmdline) bool {
-	return !isPRReviewWrite(cl) && !isSubIssueWrite(cl) && !isDiscussionMutation(cl) && !isAPIPRWrite(cl)
+	return !isPRReviewWrite(cl) && !isSubIssueWrite(cl) && !isDiscussionMutation(cl) && !isAPIPRWrite(cl) && !isAPIRerun(cl)
 }
 
 // apiWrites は gh api が非 GET のリクエストを送る形か。
@@ -537,6 +537,18 @@ var Rules = &argrule.Group{
 			Cond: noAttach,
 			Note: "--attach を伴わない",
 		},
+		// 自分が所有するリポジトリの issue の作成・編集は、opt-in が無くても通す。
+		// close / reopen と delete / transfer は Ask に残る。
+		argrule.When{
+			Rule: argrule.Check{Desc: "gh issue create (--attach、--web、--editor などを伴わない)", Fn: isIssueCreate},
+			Cond: issueCreateInOwnRepo,
+			Note: "自分が所有するリポジトリ",
+		},
+		argrule.When{
+			Rule: argrule.Check{Desc: "gh issue edit <target> の題・本文・assignee・ラベル・milestone・type・project", Fn: isIssueEdit},
+			Cond: issueEditInOwnRepo,
+			Note: "自分が所有するリポジトリの、自分が作成した issue",
+		},
 		// gh stack: 対象は自分が積んだスタックに限られ、リモート操作も git push /
 		// git rebase 相当なので通す。PR を一括マージする merge のみ列挙から外し、
 		// 汎用 ask 側で拾わせる。
@@ -623,8 +635,14 @@ var Rules = &argrule.Group{
 		argrule.When{
 			Rule: apiPRWriteRule,
 			Cond: apiPRWriteAllowed,
-			Note: "PR の作成とコメント。自分が作成した PR の題・本文・assignee の変更と " + strings.Join(allowLabels, " | ") +
-				" の付け外し。gh pr ready と同じ条件を満たす Draft の解除",
+			Note: "PR の作成とコメント。自分が作成した PR / issue の題・本文・assignee の変更と " + strings.Join(allowLabels, " | ") +
+				" の付け外し。gh pr ready と同じ条件を満たす Draft の解除。" +
+				"自分が所有するリポジトリの issue の作成と、自分が作成した issue のラベルなどの編集",
+		},
+		argrule.When{
+			Rule: apiRerunRule,
+			Cond: rerunConfirmedCI,
+			Note: "自分が所有するリポジトリで、自分が起こした event が pull_request の run か CodeQL の run",
 		},
 	},
 	Deny: []argrule.Rule{
@@ -649,7 +667,7 @@ var Rules = &argrule.Group{
 				Rule: argrule.Check{Desc: "gh api の非 GET (メソッドの明示か、フィールド・--input の付与)", Fn: apiWrites},
 				Cond: notAPIWriteException,
 				Note: "PR review の書き込み、sub-issue の登録・並べ替え、" +
-					"Discussion の updateDiscussion mutation、gh pr と同じ操作の REST を除く",
+					"Discussion の updateDiscussion mutation、gh pr / gh issue と同じ操作の REST、run の再実行を除く",
 			},
 			Hint: apiWriteHint,
 		},
@@ -658,6 +676,7 @@ var Rules = &argrule.Group{
 		argrule.Check{Desc: "gh api で PR review を書き込む (comment の作成・返信・編集・削除、review の作成・submit・本文の更新)", Fn: isPRReviewWrite},
 		argrule.Check{Desc: subIssueWriteDesc, Fn: isSubIssueWrite},
 		apiPRWriteRule,
+		apiRerunRule,
 		argrule.Check{Desc: "gh api graphql -f query=... | -F query=@<file> (Discussion の title / body を書き換える updateDiscussion mutation だけ。変数 (id・title・body 等) の値は問わない)", Fn: isDiscussionMutation},
 		// noun 直後の verb (gh <noun> <verb>) のみ判定する。verb をフラグの値から
 		// 探すと --json createdAt や --label needs-review が誤マッチする。
@@ -778,7 +797,7 @@ var OthersRules = &argrule.Group{
 		argrule.When{
 			Rule: apiPRWriteRule,
 			Cond: apiPRWriteByOther,
-			Note: "他人が作成した PR (コメントと、bot の PR の merge は除く)",
+			Note: "他人が作成した PR / issue (コメントと、bot の PR の merge は除く)",
 		},
 	},
 	DenyReason: "他人が作成した PR / issue / review comment への書き込みです。作成者本人に依頼してください",

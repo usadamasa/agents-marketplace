@@ -473,7 +473,7 @@ func TestRunWithGHIssueWritesOptIn(t *testing.T) {
 		{
 			name:         "deny は opt-in で覆らない (非 GET api)",
 			enabledKey:   ghIssueWritesKey,
-			command:      "gh api -X POST repos/o/r/issues -f title=t",
+			command:      "gh api -X POST repos/o/r/milestones -f title=t",
 			wantContains: []string{`"permissionDecision":"deny"`},
 		},
 	}

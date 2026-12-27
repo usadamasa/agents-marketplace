@@ -112,7 +112,7 @@ func TestViewFields(t *testing.T) {
 	if got, want := viewFields("pr"), "author,labels,headRefName,headRefOid,autoMergeRequest,url"; got != want {
 		t.Errorf(`viewFields("pr") = %q, want %q`, got, want)
 	}
-	if got, want := viewFields("issue"), "author"; got != want {
+	if got, want := viewFields("issue"), "author,url"; got != want {
 		t.Errorf(`viewFields("issue") = %q, want %q`, got, want)
 	}
 }

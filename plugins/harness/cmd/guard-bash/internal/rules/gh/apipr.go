@@ -1,6 +1,6 @@
 package gh
 
-// gh pr / gh issue comment と同じ操作をする REST の形 (gh api) の判定。
+// gh pr / gh issue と同じ操作をする REST の形 (gh api) の判定。
 //
 // gh pr は GraphQL を使うので、REST しか通らない環境 (Claude Code のクラウドのセッション) では使えない。
 // 同じ操作を gh pr と同じ基準で振り分ける。ここに無い形は、非 GET の gh api として deny に残る。
@@ -30,25 +30,40 @@ const (
 	opReady
 	// opMerge は merge。
 	opMerge
-	// opOther は close・reopen、base の変更、ほかのラベル、Draft へ戻す操作。
+	// opIssueCreate は issue の作成。
+	opIssueCreate
+	// opIssueEdit は issue のラベル・milestone・type の変更と、assignee の置き換え。
+	opIssueEdit
+	// opOther は close・reopen、base の変更、Draft へ戻す操作。
 	opOther
 )
 
 // apiPRWrite は gh api で送る PR の書き込み。
 type apiPRWrite struct {
 	op prOp
-	// target は ghauthor の照会へ渡す argv。opOpen では nil。
+	// repo は対象の owner/repo。
+	repo string
+	// target は ghauthor の照会へ渡す argv。opOpen と opIssueCreate では nil。
 	target []string
 }
 
 // repoSegmentRe は owner / repo として受け付ける形。{owner} のプレースホルダと .. は外れる。
 var repoSegmentRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]*$`)
 
-// parseAPIPRWrite は argv を PR の書き込みとして読む。読めない形は ok=false。
+// repoCall は repos/{owner}/{repo}/ の下への gh api の呼び出し。
+type repoCall struct {
+	method string
+	repo   string
+	// rest は repos/{owner}/{repo}/ より後ろのパス。1 つ以上ある。
+	rest   []string
+	fields apiFieldSet
+}
+
+// parseRepoCall は argv を repoCall として読む。読めない形は ok=false。
 // リクエストの中身を変える、ここに宣言の無いフラグ (--input、--header、--hostname など) が付く形も読まない。
-func parseAPIPRWrite(cl *argrule.Cmdline) (w apiPRWrite, ok bool) {
+func parseRepoCall(cl *argrule.Cmdline) (c repoCall, ok bool) {
 	if cl.Args[0] != "gh" {
-		return w, false
+		return c, false
 	}
 	fs, pos, ok := argrule.ParseStrict(cl.Args[1:], func(fs *pflag.FlagSet) {
 		fs.StringP("method", "X", "", "")
@@ -60,34 +75,53 @@ func parseAPIPRWrite(cl *argrule.Cmdline) (w apiPRWrite, ok bool) {
 		fs.BoolP("include", "i", false, "")
 	})
 	if !ok || len(pos) != 2 || pos[0] != "api" {
-		return w, false
+		return c, false
 	}
 	typed, _ := fs.GetStringArray("field")
 	raw, _ := fs.GetStringArray("raw-field")
-	fields, ok := parseFields(typed, raw)
-	if !ok {
-		return w, false
+	if c.fields, ok = parseFields(typed, raw); !ok {
+		return c, false
 	}
-	method, _ := fs.GetString("method")
-	if method == "" && len(fields) > 0 {
-		method = "POST"
+	c.method, _ = fs.GetString("method")
+	if c.method == "" && len(c.fields) > 0 {
+		c.method = "POST"
 	}
 
 	path := strings.Split(strings.TrimPrefix(pos[1], "/"), "/")
 	if len(path) < 4 || path[0] != "repos" || !repoSegmentRe.MatchString(path[1]) || !repoSegmentRe.MatchString(path[2]) {
+		return c, false
+	}
+	c.repo, c.rest = path[1]+"/"+path[2], path[3:]
+	return c, true
+}
+
+// parseAPIPRWrite は argv を PR / issue の書き込みとして読む。読めない形は ok=false。
+func parseAPIPRWrite(cl *argrule.Cmdline) (w apiPRWrite, ok bool) {
+	c, ok := parseRepoCall(cl)
+	if !ok {
 		return w, false
 	}
-	rest := path[3:]
+	w.repo = c.repo
+	method, rest, fields := c.method, c.rest, c.fields
 	if method == "POST" && slices.Equal(rest, []string{"pulls"}) {
-		return apiPRWrite{op: opOpen}, fields.only("title", "body", "head", "base", "draft", "maintainer_can_modify") &&
+		w.op = opOpen
+		return w, fields.only("title", "body", "head", "base", "draft", "maintainer_can_modify") &&
 			fields.has("title") && fields.has("head") && fields.has("base")
+	}
+	if method == "POST" && slices.Equal(rest, []string{"issues"}) {
+		w.op = opIssueCreate
+		return w, fields.only("title", "body", "labels[]", "assignees[]", "milestone", "type") && fields.has("title")
 	}
 	if len(rest) < 2 || !isNumber(rest[1]) {
 		return w, false
 	}
 	w.op, ok = classifyPRWrite(method, rest[0]+"/"+strings.Join(rest[2:], "/"), fields)
 	if ok && w.op != opOpen {
-		w.target = ghauthor.RESTPRArgs(path[1]+"/"+path[2], rest[1])
+		if rest[0] == "issues" {
+			w.target = ghauthor.RESTIssueArgs(c.repo, rest[1])
+		} else {
+			w.target = ghauthor.RESTPRArgs(c.repo, rest[1])
+		}
 	}
 	return w, ok
 }
@@ -98,7 +132,7 @@ func classifyPRWrite(method, path string, fields apiFieldSet) (prOp, bool) {
 		if slices.Contains(allowLabels, name) {
 			return opReviewLabel, len(fields) == 0
 		}
-		return opOther, len(fields) == 0 && name != "" && !strings.Contains(name, "/")
+		return opIssueEdit, len(fields) == 0 && name != "" && !strings.Contains(name, "/")
 	}
 	switch method + " " + path {
 	case "POST issues/comments":
@@ -114,7 +148,15 @@ func classifyPRWrite(method, path string, fields apiFieldSet) (prOp, bool) {
 		if labels := fields["labels[]"]; len(labels) == 1 && slices.Contains(allowLabels, labels[0]) {
 			return opReviewLabel, fields.only("labels[]")
 		}
-		return opOther, fields.only("labels[]") && len(fields) > 0
+		return opIssueEdit, fields.only("labels[]") && len(fields) > 0
+	case "PATCH issues/":
+		if fields.only("title", "body") {
+			return opText, len(fields) > 0
+		}
+		if fields.only("title", "body", "labels[]", "assignees[]", "milestone", "type") {
+			return opIssueEdit, true
+		}
+		return opOther, fields.only("title", "body", "labels[]", "assignees[]", "milestone", "type", "state", "state_reason")
 	case "PUT pulls/merge":
 		return opMerge, fields.only("merge_method", "commit_title", "commit_message", "sha")
 	// ccr/ は、クラウドのセッションの GitHub の proxy が GraphQL の代わりに出すエンドポイント。
@@ -170,6 +212,11 @@ func apiPRWriteAllowed(cl *argrule.Cmdline) bool {
 		return ghauthor.AuthoredBySelf(w.target)
 	case opReady:
 		return readyArgsConfirmed(w.target)
+	case opIssueCreate:
+		return ghauthor.OwnedBySelf(w.repo)
+	case opIssueEdit:
+		// PR のラベルは issues/{n} でも変えられる。PR に付くラベルは自動化の引き金になるので、issue に限る。
+		return ownIssue(w.target, w.repo)
 	}
 	return false
 }
@@ -181,8 +228,8 @@ func apiPRWriteByOther(cl *argrule.Cmdline) bool {
 		(w.op != opMerge || !ghauthor.AuthoredByBot(w.target))
 }
 
-const apiPRWriteDesc = "gh api で gh pr / gh issue comment と同じ操作をする REST の形 " +
-	"(POST .../pulls、POST .../issues/{n}/comments、PATCH .../pulls/{n}、.../issues/{n}/assignees、.../issues/{n}/labels、" +
+const apiPRWriteDesc = "gh api で gh pr / gh issue と同じ操作をする REST の形 " +
+	"(POST .../pulls、POST .../issues、PATCH .../issues/{n}、POST .../issues/{n}/comments、PATCH .../pulls/{n}、.../issues/{n}/assignees、.../issues/{n}/labels、" +
 	"PUT .../pulls/{n}/merge、POST .../pulls/{n}/ccr/ready_for_review | convert_to_draft)"
 
 var apiPRWriteRule = argrule.Check{Desc: apiPRWriteDesc, Fn: isAPIPRWrite}
