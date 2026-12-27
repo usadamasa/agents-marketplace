@@ -130,7 +130,7 @@ func uniqueName(dir, name string) string {
 // ensureWithin は出力先が作業ディレクトリ配下に収まることを確かめ、絶対パスを返す。
 //
 // このコマンドは sandbox.excludedCommands 経由で sandbox の外で動く。OS 側の保護は
-// 効かないため、--out の行き先を縛るのはここだけになる。
+// 効かないため、--out の行き先はこの判定と、書くときの workDir.write で縛る。
 //
 // symlink 経由の脱出を防ぐため、実在する最も深い祖先を解決してから判定する。
 // 出力先そのものはまだ存在しないのが普通なので、パス全体は解決できない。
