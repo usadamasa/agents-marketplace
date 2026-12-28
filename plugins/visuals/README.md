@@ -2,7 +2,9 @@
 
 図・画像・PDF を作る、読む、見せる skill をまとめた plugin。
 画面の撮影 (cleanshot-capture skill) は同梱の Go の CLI `cleanshot-capture` が行う。
-cleanshot-capture は SessionStart hook が `${CLAUDE_PLUGIN_DATA}/bin/cleanshot-capture` へビルドする (Go が要る)。
+cleanshot-capture は SessionStart hook が `${CLAUDE_PLUGIN_DATA}/bin/cleanshot-capture` へ用意する。
+plugin の版の GitHub Release (タグは `visuals-<版>`) からビルド済みのバイナリを取り、plugin と一緒に配る
+`release-binaries.sha256` と sha256 が合えば使う。使えないときは手元の Go でビルドする (Go が要る)。
 撮影には macOS と CleanShot X が要る。
 HTML のドキュメントを書く writing-html-documents skill は、visual-explainer plugin の kit と描画を使う。
 使うなら、visual-explainer を [nicobailon/visual-explainer](https://github.com/nicobailon/visual-explainer) の marketplace から入れる。

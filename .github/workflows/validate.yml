@@ -107,6 +107,32 @@ jobs:
           cache-dependency-path: plugins/${{ matrix.plugin }}/go.*
       - run: go -C "plugins/${{ matrix.plugin }}" vet ./...
       - run: go -C "plugins/${{ matrix.plugin }}" test ./...
+      # Release に載せるバイナリを release.yaml と同じ action で作り、plugin と一緒に配る sha256 と突き合わせる。
+      # 利用者の手元は、Release から取った物をこのファイルと照合して使う
+      - id: release-packages
+        env:
+          PLUGIN: ${{ matrix.plugin }}
+        run: |
+          {
+            printf 'packages<<PACKAGES_EOF\n'
+            scripts/release-checksums.sh --packages "$PLUGIN"
+            printf 'PACKAGES_EOF\n'
+          } >>"$GITHUB_OUTPUT"
+      - id: release-binaries
+        uses: usadamasa/gh-manage/actions/release-go-binaries@v2026.1228.19
+        with:
+          upload: false
+          working-directory: plugins/${{ matrix.plugin }}
+          packages: ${{ steps.release-packages.outputs.packages }}
+      - name: Compare release-binaries.sha256 with the build
+        env:
+          PLUGIN: ${{ matrix.plugin }}
+          DIR: ${{ steps.release-binaries.outputs.dir }}
+        run: |
+          if ! diff -u "plugins/$PLUGIN/release-binaries.sha256" "$DIR/checksums.txt"; then
+            printf '::error::plugins/%s/release-binaries.sha256 が今のソースと合わない。scripts/release-checksums.sh %s を実行して更新する\n' "$PLUGIN" "$PLUGIN"
+            exit 1
+          fi
 
   # macOS の runner では devShell の準備に約 77 秒かかるので、ubuntu で回す。
   # macOS の /bin/bash (3.2) への bash 4 以降の機能の混入は、この job では検知できない。

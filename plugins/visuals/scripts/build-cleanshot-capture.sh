@@ -7,6 +7,9 @@
 # 建て直しの判定は、入力 (go.mod、go.sum、cmd/cleanshot-capture 配下の *.go) の hash を stamp と比べて行う。
 # internal/ の下も入力に入れるため、find で再帰的に集めて名前順に並べる。
 #
+# バイナリは、まず plugin の版の GitHub Release から取る (fetch-release-bin.sh)。plugin と一緒に配る release-binaries.sha256 と
+# sha256 が合うときだけ使い、使えないときは go でビルドする。以下の go の扱いは、Release の物を使えなかったときの話。
+#
 # --if-stale は SessionStart hook 用。
 # - 入力が前回のビルドと同じなら何もしない
 # - go が無ければ黙って終わる。visuals の他の skill は go を要らないので、セッションを止めず警告も出さない。
@@ -46,14 +49,6 @@ readonly BIN="$BIN_DIR/cleanshot-capture"
 readonly STAMP="$BIN_DIR/cleanshot-capture.stamp"
 readonly LOG="$CLAUDE_PLUGIN_DATA/build-cleanshot-capture.log"
 readonly PLACE_ATTEMPTS=3
-
-if ! command -v go >/dev/null 2>&1; then
-  if [ "$if_stale" = true ]; then
-    exit 0
-  fi
-  printf 'build-cleanshot-capture: go not found in PATH. Install Go (https://go.dev/doc/install) and run this script again\n' >&2
-  exit 1
-fi
 
 # hash_inputs は入力を決まった順に連結して stdout へ出す。
 hash_inputs() {
@@ -99,15 +94,28 @@ if ! tmp_bin=$(mktemp "$BIN_DIR/.cleanshot-capture.XXXXXX"); then
   exit 1
 fi
 
-# GOTOOLCHAIN=auto はこの呼び出しにだけ渡す。PATH の go が go.mod より古くても toolchain を取りに行ける。
-if ! GOTOOLCHAIN=auto go build -C "$PLUGIN_ROOT" -o "$tmp_bin" ./cmd/cleanshot-capture >"$LOG" 2>&1; then
-  if [ "$if_stale" = true ]; then
-    printf 'visuals: cleanshot-capture のビルドに失敗した。原因は %s にある\n' "$LOG"
-    exit 0
+# plugin の版の Release にビルド済みのバイナリがあり、plugin と一緒に配る release-binaries.sha256 と sha256 が合えば、それを使う。
+# 使えないとき (取れない、合わない、配っていない OS と CPU) は、理由を log に残して go でビルドする。
+: >"$LOG"
+if ! "$SCRIPT_DIR/fetch-release-bin.sh" cleanshot-capture "$tmp_bin" >>"$LOG" 2>&1; then
+  if ! command -v go >/dev/null 2>&1; then
+    if [ "$if_stale" = true ]; then
+      exit 0
+    fi
+    cat "$LOG" >&2
+    printf 'build-cleanshot-capture: go not found in PATH. Install Go (https://go.dev/doc/install) and run this script again\n' >&2
+    exit 1
   fi
-  cat "$LOG" >&2
-  printf 'build-cleanshot-capture: go build failed (log: %s)\n' "$LOG" >&2
-  exit 1
+  # GOTOOLCHAIN=auto はこの呼び出しにだけ渡す。PATH の go が go.mod より古くても toolchain を取りに行ける。
+  if ! GOTOOLCHAIN=auto go build -C "$PLUGIN_ROOT" -o "$tmp_bin" ./cmd/cleanshot-capture >>"$LOG" 2>&1; then
+    if [ "$if_stale" = true ]; then
+      printf 'visuals: cleanshot-capture のビルドに失敗した。原因は %s にある\n' "$LOG"
+      exit 0
+    fi
+    cat "$LOG" >&2
+    printf 'build-cleanshot-capture: go build failed (log: %s)\n' "$LOG" >&2
+    exit 1
+  fi
 fi
 
 # install_file MODE DST は stdin の中身で DST を置き換える。DST が無くなる瞬間を作らないよう、同じディレクトリから mv する。

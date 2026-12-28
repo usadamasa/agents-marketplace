@@ -16,7 +16,7 @@ Claude Code のハーネス自体を運用する skill と hook をまとめた 
 | guard-home-dir | PreToolUse (Read・Edit・Write・Glob・Grep・NotebookEdit・Bash) | ホーム配下の許していない置き場へのアクセスを deny する |
 | guard-bash | PreToolUse (Bash) | Bash のコマンドを構文解析し、破壊的な操作と、sandbox の外で動くはずのコマンドが sandbox 内に落ちる形を deny / ask にする |
 | guard-optin-env.sh | PreToolUse (Write・Edit・Bash) | gh の書き込みの opt-in キーをプロジェクトの settings へ書く操作を deny する |
-| build-guards.sh・build-analyze-tokens.sh | SessionStart | Go のバイナリを、ソースが変わったときだけビルドする |
+| build-guards.sh・build-analyze-tokens.sh | SessionStart | Go のバイナリを、ソースが変わったときだけ用意する (Release から取るか、ビルドする) |
 
 取り込んだ skill と移植したコードの出典は [NOTICE.md](NOTICE.md) にある。
 
@@ -27,7 +27,12 @@ claude plugin install harness@usadamasa
 ## 前提
 
 Go・jq・git が要る。guard-bash・guard-home-dir・analyze-tokens は、SessionStart hook が
-`~/.claude/plugins/data/harness-usadamasa/bin/` へビルドする。
+`~/.claude/plugins/data/harness-usadamasa/bin/` へ用意する。
+
+hook はまず、plugin の版の GitHub Release (タグは `harness-<版>`) からビルド済みのバイナリを取る。
+取った物は、plugin と一緒に配る `release-binaries.sha256` と sha256 が合うときだけ使う。
+取れないとき、合わないとき、配っていない OS と CPU の組み合わせのときは、手元の Go でビルドする。
+Release を使えなかった理由は、ビルドの log (`build-guards.log`、`build-analyze-tokens.log`) に残る。
 
 ## guard が止めるとき
 
