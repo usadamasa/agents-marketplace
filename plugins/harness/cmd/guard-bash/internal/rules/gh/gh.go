@@ -353,7 +353,7 @@ func readyTargetConfirmed(cl *argrule.Cmdline) bool {
 
 // readyArgsConfirmed は readyTargetConfirmed の判定を、ghauthor の照会へ渡す argv で行う。
 func readyArgsConfirmed(args []string) bool {
-	return soleCommand && ghauthor.InProject(args) && ghauthor.AuthoredBySelf(args) &&
+	return soleCommand && (ghauthor.InProject(args) || ghauthor.TargetOwnedBySelf(args)) && ghauthor.AuthoredBySelf(args) &&
 		ghauthor.ConfirmedOpenable(args) && ghauthor.ConfirmedLowRisk(args)
 }
 
@@ -598,13 +598,19 @@ var Rules = &argrule.Group{
 			Cond: reviewRequestTargetConfirmed,
 			Note: "番号・URL は自分が作成したもの、対象なし・ブランチ名はプロジェクトのリポジトリのもの",
 		},
+		// 種類と area のラベルはリリースノートの分類に使うだけで、gh pr create --label ではもともと確認なしに付く。
+		argrule.When{
+			Rule: argrule.Check{Desc: "gh pr edit <target> --add-label " + kindLabelsDesc + " (複数可。-R のほかのフラグは不可)", Fn: isKindLabelEdit},
+			Cond: kindLabelTargetConfirmed,
+			Note: "自分が所有するリポジトリの、自分が作成した PR",
+		},
 		// 自動レビューが最新の commit を risk: low と判定した自分の PR は、peer のセッションが人の確認なしに
 		// ready にしてよい。high は毎回確認する。通すのは Draft の解除だけで、マージは Ask に残る。
 		// 対象を確定できない形はここで外れ、他人の PR は deny、それ以外は ask へ落ちる。
 		argrule.When{
 			Rule: argrule.Check{Desc: "gh pr ready <target> (-R は可、ほかのフラグは不可)", Fn: readyOnly},
 			Cond: readyTargetConfirmed,
-			Note: "単独のコマンドで、プロジェクトのリポジトリの自分が作成した PR を指し、" +
+			Note: "単独のコマンドで、プロジェクトか自分が所有するリポジトリの、自分が作成した PR を指し、" +
 				"自動レビュー claude-review が最新の commit を risk: low と判定したもの。" +
 				"リリース PR (ラベル tagpr か head が tagpr-from-) と auto-merge を設定済みの PR を除く",
 		},
@@ -637,7 +643,8 @@ var Rules = &argrule.Group{
 			Cond: apiPRWriteAllowed,
 			Note: "PR の作成とコメント。自分が作成した PR / issue の題・本文・assignee の変更と " + strings.Join(allowLabels, " | ") +
 				" の付け外し。gh pr ready と同じ条件を満たす Draft の解除。" +
-				"自分が所有するリポジトリの issue の作成と、自分が作成した issue のラベルなどの編集",
+				"自分が所有するリポジトリの issue の作成と、自分が作成した issue のラベルなどの編集、" +
+				"自分が作成した PR への " + kindLabelsDesc + " のラベルの追加",
 		},
 		argrule.When{
 			Rule: apiRerunRule,

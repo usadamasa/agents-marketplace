@@ -52,6 +52,9 @@ type hookInput struct {
 		Command                   string `json:"command"`
 		DangerouslyDisableSandbox bool   `json:"dangerouslyDisableSandbox"`
 	} `json:"tool_input"`
+
+	// dirs は入力ではなく、evaluate がコマンドの形から決める。
+	dirs dirPolicy
 }
 
 // decisionResponse は deny/ask 時の出力 JSON 構造
@@ -123,10 +126,23 @@ func evaluate(input *hookInput) *bashguard.Verdict {
 	// gh の PR / issue の作成者を照会するときの実行ディレクトリ。--repo を書かない形は
 	// ここからリポジトリが解決されるため、判定対象のコマンドが動く cwd を優先する。
 	// opt-in を効かせてよいのはプロジェクトのリポジトリへの操作だけなので、プロジェクトも渡す。
-	ghauthor.SetWorkdir(resolveWorkdir(input.Cwd))
+	// 先頭が `cd <絶対パス> &&` なら、後ろのコマンドはその行き先で動く。
+	//
+	// excludedCommands の照合は Claude Code がセッションの cwd を基準に行う (cwd への cd だけ無害)。
+	// 照合から外れて deny する形では行き先を使わない。hook は sandbox の外で動くので、
+	// sandbox 内から書ける場所のリポジトリの設定を git に読ませないため。
+	workdir := resolveWorkdir(input.Cwd)
+	shape := sandboxexcluded.Check(file, workdir)
+	if shape == nil {
+		input.dirs.andChain = bashguard.IsAndChain(file)
+		if dir, ok := bashguard.LeadingCd(file); ok {
+			workdir, input.dirs.leadingCd = dir, true
+		}
+	}
+	ghauthor.SetWorkdir(workdir)
 	ghauthor.SetProjectDir(resolveProjectDir(input.Cwd))
-	// git push の名前がタグかも、同じ cwd のリポジトリへ照会する。
-	rules.SetGitWorkdir(resolveWorkdir(input.Cwd))
+	// git push の名前がタグかも、同じ場所のリポジトリへ照会する。
+	rules.SetGitWorkdir(workdir)
 	// コマンドの中で GH_REPO / GH_HOST を代入する形は、gh の対象が hook の照会と食い違う。
 	// cd を挟んだ形と同じく照会を止める (作成者も対象リポジトリも確定しないので ask に落ちる)。
 	// GIT_DIR などを代入する形も、git の対象が cwd のリポジトリから外れる。
@@ -181,9 +197,8 @@ func evaluate(input *hookInput) *bashguard.Verdict {
 	if v := nix.Check(cmd, file); v != nil {
 		return v
 	}
-	// excludedCommands の照合は Claude Code がセッションの cwd を基準に行う (cwd への cd だけ無害)。
-	if v := sandboxexcluded.Check(file, resolveWorkdir(input.Cwd)); v != nil {
-		return v
+	if shape != nil {
+		return shape
 	}
 	if v := bashguard.InlineFileEdit(cmd, file); v != nil {
 		return v
@@ -204,6 +219,31 @@ func noteAssign(name string) {
 	case name == "GIT_DIR" || name == "GIT_WORK_TREE" || name == "GIT_COMMON_DIR" || name == "GIT_NAMESPACE",
 		strings.HasPrefix(name, "GIT_CONFIG"):
 		rules.DisableGitLookup()
+	}
+}
+
+// dirPolicy は、cd を挟んだコマンドで何を照会してよいか。
+type dirPolicy struct {
+	// leadingCd は、先頭の cd の行き先を照会の実行位置に使っているか。
+	leadingCd bool
+	// andChain は、全体が && でつないだ 1 文か。
+	andChain bool
+}
+
+// noteDirChange は i 番目のコマンドがディレクトリを変えるときに、後ろのコマンドの照会を絞る。
+//
+// どのリポジトリで動くか分からないまま cwd のリポジトリへ問い合わせると、同じ番号の別の PR を
+// 見て「自分のもの」と誤判定しうる。行き先を使っている先頭の cd だけは絞らない。
+// && でつないだ形では、リポジトリと番号を字面で持つ gh api の対象だけを照会に残す。
+func (p dirPolicy) noteDirChange(i int, args []string) {
+	if !bashguard.ChangesDir(args) || (i == 0 && p.leadingCd) {
+		return
+	}
+	rules.DisableGitLookup()
+	if p.andChain {
+		ghauthor.ForgetWorkdir()
+	} else {
+		ghauthor.DisableLookup()
 	}
 }
 
@@ -238,15 +278,9 @@ func checkRules(input *hookInput, calls [][]string) *bashguard.Verdict {
 	}
 
 	var ask *bashguard.Verdict
-	for _, args := range calls {
+	for i, args := range calls {
 		cmd := strings.Join(args, " ")
-		// cd を挟んだ後ろのコマンドと env -C の中のコマンドは、どのリポジトリで動くか分からない。
-		// カレントリポジトリへ作成者を問い合わせると、同じ番号の別の PR を
-		// 見て「自分のもの」と誤判定しうるため、以降は照会を止めて ask に落とす。
-		if bashguard.ChangesDir(args) {
-			ghauthor.DisableLookup()
-			rules.DisableGitLookup()
-		}
+		input.dirs.noteDirChange(i, args)
 		switch v := rules.Evaluate(args); v.Decision {
 		case rules.Deny:
 			logInfo("BLOCKED: %s (pattern: %s)", cmd, v.Pattern)

@@ -180,9 +180,9 @@ var projectDir string
 func SetProjectDir(dir string) { projectDir = dir }
 
 // InProject は argv の gh コマンドの対象がプロジェクトのリポジトリだと確定したときだけ true を返す。
-// DisableLookup の後は、対象が字面から決まらないので常に false。
+// DisableLookup か ForgetWorkdir の後は常に false。
 func InProject(args []string) bool {
-	if disabled || projectDir == "" {
+	if disabled || workdirUnknown || projectDir == "" {
 		return false
 	}
 	// GH_HOST はリポジトリの解決に使うホストを変える。組み合わせを追わずに諦める。
@@ -218,7 +218,7 @@ func InProject(args []string) bool {
 // OwnedBySelf は repo の所有者が自分のアカウントだと確定したときだけ true を返す。
 // repo は -R の値か PR / issue の URL。空なら、gh と同じく GH_REPO、cwd の git remote の順に決める。
 func OwnedBySelf(repo string) bool {
-	if disabled || os.Getenv("GH_HOST") != "" {
+	if disabled || os.Getenv("GH_HOST") != "" || (repo == "" && workdirUnknown) {
 		return false
 	}
 	if repo == "" {
@@ -237,6 +237,24 @@ func OwnedBySelf(repo string) bool {
 	}
 	self, err := lookups.selfLogin()
 	return err == nil && strings.EqualFold(r.Owner, self)
+}
+
+// TargetOwnedBySelf は argv の gh コマンドの対象が、自分のアカウントが所有するリポジトリだと確定したときだけ
+// true を返す。対象の決め方は InProject と同じで、明示が無ければ OwnedBySelf の既定に従う。
+func TargetOwnedBySelf(args []string) bool {
+	repos, ok := explicitRepos(args)
+	if !ok {
+		return false
+	}
+	if len(repos) == 0 {
+		return OwnedBySelf("")
+	}
+	for _, r := range repos {
+		if !OwnedBySelf(r.Host + "/" + r.Owner + "/" + r.Name) {
+			return false
+		}
+	}
+	return true
 }
 
 // sameGitRepo は 2 つのディレクトリが同じ git リポジトリ (worktree を含む) に属するかを返す。
