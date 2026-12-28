@@ -30,30 +30,47 @@ func LeadingCd(file *syntax.File) (dir string, ok bool) {
 	return args[1], true
 }
 
-// IsAndChain は、コマンド全体が && でつないだ 1 文か。
-func IsAndChain(file *syntax.File) bool { return andChainHead(file) != nil }
+// IsSequence は、コマンド全体が && と ; (改行) だけで順につないだ 2 つ以上のコマンドか。
+//
+// どの文も書いた順に前から動き、前のコマンドの結果で飛ばされることはあっても、別の文へは分かれない。
+func IsSequence(file *syntax.File) bool {
+	chained := len(file.Stmts) > 1
+	for _, stmt := range file.Stmts {
+		head, inChain := andSpineHead(stmt)
+		if head == nil {
+			return false
+		}
+		chained = chained || inChain
+	}
+	return chained
+}
 
 // andChainHead は、&& だけでつないだ 1 文の先頭のコマンドを返す。それ以外の形は nil。
 func andChainHead(file *syntax.File) *syntax.Stmt {
 	if len(file.Stmts) != 1 {
 		return nil
 	}
-	stmt, chained := file.Stmts[0], false
-	for {
-		if stmt.Negated || stmt.Background || stmt.Coprocess {
-			return nil
-		}
-		bin, ok := stmt.Cmd.(*syntax.BinaryCmd)
-		if !ok {
-			break
-		}
-		if bin.Op != syntax.AndStmt {
-			return nil
-		}
-		stmt, chained = bin.X, true
-	}
+	head, chained := andSpineHead(file.Stmts[0])
 	if !chained {
 		return nil
 	}
-	return stmt
+	return head
+}
+
+// andSpineHead は、stmt が && だけでつないだ文か単独のコマンドのとき、先頭のコマンドと、&& があったかを返す。
+// 否定、バックグラウンド、|| を含む形は nil。
+func andSpineHead(stmt *syntax.Stmt) (head *syntax.Stmt, chained bool) {
+	for {
+		if stmt.Negated || stmt.Background || stmt.Coprocess {
+			return nil, false
+		}
+		bin, ok := stmt.Cmd.(*syntax.BinaryCmd)
+		if !ok {
+			return stmt, chained
+		}
+		if bin.Op != syntax.AndStmt {
+			return nil, false
+		}
+		stmt, chained = bin.X, true
+	}
 }

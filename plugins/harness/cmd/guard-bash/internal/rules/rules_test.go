@@ -930,6 +930,14 @@ func TestEvaluateGh(t *testing.T) {
 		{"番号をフラグの後ろに置く形は ask", "gh pr edit --title changed 5", Ask, false},
 		{"他人の PR は assignee 変更でも通さない", "gh pr edit 77 --add-assignee octocat", Deny, false},
 		{"番号を書かない assignee 変更は ask", "gh pr edit --add-assignee octocat", Ask, false},
+		// 自分が所有するリポジトリでは、作成者を問わず自分を assignee に足せる
+		{"自分のリポジトリの他人の PR に自分を足す", "gh pr edit 77 -R octocat/r --add-assignee octocat", Pass, true},
+		{"自分のリポジトリの bot の PR に @me を足す", "gh pr edit 501 -R octocat/r --add-assignee @me", Pass, true},
+		{"自分のリポジトリの他人の PR に他人を足す", "gh pr edit 77 -R octocat/r --add-assignee someone-else", Deny, false},
+		{"自分のリポジトリの他人の PR に自分と他人を足す", "gh pr edit 77 -R octocat/r --add-assignee octocat,someone-else", Deny, false},
+		{"自分のリポジトリの他人の PR から自分を外す", "gh pr edit 77 -R octocat/r --remove-assignee octocat", Deny, false},
+		{"自分のリポジトリの他人の PR に自分を足して題も変える", "gh pr edit 77 -R octocat/r --add-assignee octocat --title t", Deny, false},
+		{"他人のリポジトリの他人の PR に自分を足す", "gh pr edit 77 -R o/r --add-assignee octocat", Deny, false},
 		{"番号を書かない文面変更は ask", "gh pr edit --body changed", Ask, false},
 		// issue edit --add-sub-issue: 自分の issue へ登録するなら通す
 		{"issue edit --add-sub-issue", "gh issue edit 42 --add-sub-issue 88,90", Pass, true},

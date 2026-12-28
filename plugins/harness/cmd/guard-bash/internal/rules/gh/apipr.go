@@ -47,6 +47,14 @@ type apiPRWrite struct {
 	repo string
 	// target は ghauthor の照会へ渡す argv。opOpen と opIssueCreate では nil。
 	target []string
+	// added は assignee の追加だけの書き込みで足す login。ほかの書き込みでは nil。
+	added []string
+}
+
+// selfAssign は、自分が所有するリポジトリで自分だけを assignee に足す形か。
+// 足しても PR / issue の中身は変わらず、自分で外せるので、作成者を問わない。
+func selfAssign(logins []string, ownRepo func() bool) bool {
+	return len(logins) > 0 && !slices.ContainsFunc(logins, func(l string) bool { return !ghauthor.IsSelf(l) }) && ownRepo()
 }
 
 // repoSegmentRe は owner / repo として受け付ける形。{owner} のプレースホルダと .. は外れる。
@@ -118,6 +126,9 @@ func parseAPIPRWrite(cl *argrule.Cmdline) (w apiPRWrite, ok bool) {
 		return w, false
 	}
 	w.op, ok = classifyPRWrite(method, rest[0]+"/"+strings.Join(rest[2:], "/"), fields)
+	if ok && method == "POST" && slices.Equal(rest[2:], []string{"assignees"}) {
+		w.added = fields["assignees[]"]
+	}
 	if ok && w.op != opOpen {
 		if rest[0] == "issues" {
 			w.target = ghauthor.RESTIssueArgs(c.repo, rest[1])
@@ -212,7 +223,9 @@ func apiPRWriteAllowed(cl *argrule.Cmdline) bool {
 	switch w.op {
 	case opOpen:
 		return true
-	case opText, opReviewLabel:
+	case opText:
+		return ghauthor.AuthoredBySelf(w.target) || selfAssign(w.added, func() bool { return ghauthor.OwnedBySelf(w.repo) })
+	case opReviewLabel:
 		return ghauthor.AuthoredBySelf(w.target)
 	case opKindLabel:
 		return ownPR(w.target, w.repo)
