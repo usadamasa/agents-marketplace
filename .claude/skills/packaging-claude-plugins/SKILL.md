@@ -108,6 +108,21 @@ Claude Code を更新して挙動が記載と食い違ったら、末尾の「�
   ソースを編集すると install し直さずに反映されるので、開発中の動作確認はこの形で行う。
 - ローカル install のコピーには `.gitignore` 対象の `tmp/` なども含まれる。GitHub 由来なら git の中身だけになる。
 
+## ビルドの入口
+
+ビルドが要る plugin は、plugin の root に `scripts/plugin-build.sh` を実行ビット付きで置く。
+plugin をまとめて更新するスクリプトなどから、どの plugin のビルドも同じ名前で呼べるようにするため。
+ビルドが要らない plugin には置かない。
+
+- 引数は無い。cwd に依存せず、plugin の root は自分の置き場から求める。
+- 呼ぶ側は、環境変数 `CLAUDE_PLUGIN_DATA` でその plugin の data ディレクトリの絶対パスを渡す。
+- その plugin が要る成果物をすべて foreground でビルドし、終わってから戻る。
+- 終了コードは、成果物がそろっていれば 0、1 つでもビルドできなければ非 0 (go が無い場合を含む)。
+  失敗の理由は stderr に出す。
+
+中身は既存のビルドスクリプトを呼ぶだけにする。SessionStart hook は、これまでどおりビルドスクリプトを直接呼ぶ。
+hook のために失敗しても 0 で終わるフラグ (`--if-stale` など) は、入口からは付けない。
+
 ## リポジトリの構成
 
 marketplace は [usadamasa/agents-marketplace](https://github.com/usadamasa/agents-marketplace) に集約する。
@@ -122,6 +137,7 @@ plugin は専用のリポジトリか、marketplace の `plugins/<name>/` に置
     plugin.json
   skills/<skill>/SKILL.md
   agents/<agent>.md
+  scripts/plugin-build.sh   # ビルドが要る plugin だけ
 ```
 
 - plugin 側は `claude plugin validate --strict <plugin-repo>` で plugin.json を検査する。
