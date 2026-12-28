@@ -326,6 +326,7 @@ node "${CLAUDE_SKILL_DIR}/render-graphs.js" <skill のディレクトリ> --comb
 
 - `claude plugin eval`: RED の baseline を CLI で取る。`--ablation with-without` で各ケースを skill ありと無しで走らせ、差を出す。差がほぼ 0 で `tool_used: Skill` の grader が落ちるなら、description が自然な言い回しで引かれていない。`claude plugin eval init` が `evals/` に suite の雛形を作る。対象は plugin で、`claude plugin init` で作った `~/.claude/skills/<name>/` も含む。
 - `/skill-doctor`: skill ごとの文脈のコストと呼び出し回数を出し、一度も引かれていない skill を示す。
+  MCP の tool と agent の利用は数えないので、外す候補は harness:auditing-component-usage skill で確かめる。
 
 テストの仕方は skill の種類で変わる。
 

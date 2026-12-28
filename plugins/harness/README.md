@@ -7,6 +7,7 @@ Claude Code のハーネス自体を運用する skill と hook をまとめた 
 | --- | --- |
 | writing-skills | skill の書き方と、配布する前のテスト |
 | auditing-token-usage | 過去のセッションを横断した token の浪費の監査 |
+| auditing-component-usage | skill・slash command・agent・MCP server の利用回数から、外す候補の plugin と skill を選ぶ |
 | sandbox-troubleshooting | strict sandbox で Bash が想定外に失敗したときの診断 |
 | guard-bash | guard-bash が git・gh と Bash からのファイルの書き込みを deny / ask にした理由と、通る書き方 |
 
