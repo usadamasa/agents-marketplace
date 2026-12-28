@@ -50,13 +50,21 @@ var workdir string
 // なった時点で立てる。
 var disabled bool
 
+// workdirUnknown は、コマンドの動くディレクトリだけが分からないことを表す。
+// リポジトリと番号を字面で持つ REST の対象は照会し、cwd に左右されうる対象の照会は止める。
+var workdirUnknown bool
+
 // SetWorkdir は照会で gh を実行するディレクトリを設定する。
-// 判定対象のコマンドが動くディレクトリ (PreToolUse の cwd) を渡す。
-// 1 回の判定の始まりでもあるので、DisableLookup の効果もここで解除する。
+// 判定対象のコマンドが動くディレクトリ (PreToolUse の cwd か、先頭の cd の行き先) を渡す。
+// 1 回の判定の始まりでもあるので、DisableLookup と ForgetWorkdir の効果もここで解除する。
 func SetWorkdir(dir string) {
 	workdir = dir
-	disabled = false
+	disabled, workdirUnknown = false, false
 }
+
+// ForgetWorkdir は、以降のコマンドの動くディレクトリが分からなくなったことを記録する。
+// `cd <読めないパス> && gh api ...` のように、行き先だけが決まらない形で使う。
+func ForgetWorkdir() { workdirUnknown = true }
 
 // DisableLookup は以降の照会を止める。呼んだ後は作成者を確定できなくなり、
 // 呼び出し側は ask へ落ちる。
@@ -212,7 +220,7 @@ func authorOnly(args []string) (info authorInfo, ok bool) {
 		return authorInfo{}, false
 	}
 	t, ok := parseTarget(args)
-	if !ok {
+	if !ok || (workdirUnknown && t.kind != restPRKind && t.kind != restIssueKind) {
 		return authorInfo{}, false
 	}
 	info, err := lookups.authorOf(t)
@@ -502,7 +510,7 @@ func SetForTest(s Stub) (restore func()) {
 // setFuncs は照会関数を差し替える。メモ化キャッシュも作り直し、DisableLookup の
 // 効果も落とす (テスト間で状態を持ち越さないため)。
 func setFuncs(self func() (string, error), authorOf func(target) (authorInfo, error)) (restore func()) {
-	prevLookups, prevDisabled := lookups, disabled
-	lookups, disabled = newCache(self, authorOf), false
-	return func() { lookups, disabled = prevLookups, prevDisabled }
+	prevLookups, prevDisabled, prevUnknown := lookups, disabled, workdirUnknown
+	lookups, disabled, workdirUnknown = newCache(self, authorOf), false, false
+	return func() { lookups, disabled, workdirUnknown = prevLookups, prevDisabled, prevUnknown }
 }

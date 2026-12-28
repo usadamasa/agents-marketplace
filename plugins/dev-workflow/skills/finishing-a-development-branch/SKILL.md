@@ -142,6 +142,21 @@ gh run list --commit <sha> --json databaseId,workflowName,status,conclusion,crea
    - それ以外の理由か、実行し直しても、解除だけが成功してマージが失敗したら、`gh pr view <num> --json state,isDraft` で状態を確かめて、失敗の文と一緒に報告する。
      Draft へ戻す操作と、別のマージ方法は試さない。
 
+   `gh pr` が GraphQL を拒まれて使えないクラウドのセッションでは、同じ 1 回の呼び出しを `gh api` で書く。
+   `ccr/` の付くパスはクラウドのセッションにしか無いので、手元の端末では上の `gh pr` の形を使う。
+
+   ```bash
+   gh api -X POST repos/<owner>/<repo>/pulls/<num>/ccr/ready_for_review && gh api -X PUT repos/<owner>/<repo>/pulls/<num>/merge -f merge_method=<merge | squash | rebase> -f sha=<sha>
+   ```
+
+   - `sha` が `--match-head-commit` に当たる。`--auto` に当たる指定は無いので、CI が通るのを Draft のまま待ってから実行する。
+     Draft の間は CI の job を飛ばすリポジトリの扱いと、マージだけが失敗したときの扱いは、`gh pr` の形と同じにする。
+   - リモートのブランチは `delete_branch_on_merge` が消す。無効のリポジトリでは残ることを報告に書く。
+
+   ユーザーが複数の PR のマージをまとめて指示したら、PR ごとの解除とマージを `&&` で並べ、全体を 1 回の呼び出しにする
+   (`gh pr` の形も同じ)。許可の確認が 1 回で済む。並べるのは、指示で名指しされ、`<sha>` の CI が通っている PR だけにする。
+   途中で失敗すると後ろは実行されないので、PR ごとに `state` を確かめ、マージできた PR とできなかった PR を分けて報告する。
+
    `gh pr merge` には `--repo` を付ける。付けると gh は手元のブランチ削除 (マージ先への checkout と pull、
    `git branch -D`、ほかの worktree の `git worktree remove`) を飛ばし、`--delete-branch` ではリモートのブランチだけを消す。
    付けないと、cwd で作業ブランチを checkout しているとき、gh がマージ先へ切り替えて pull してしまう。

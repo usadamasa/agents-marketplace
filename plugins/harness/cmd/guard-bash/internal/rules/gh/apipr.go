@@ -26,6 +26,8 @@ const (
 	opText
 	// opReviewLabel は allowLabels のラベル 1 つの付け外し。
 	opReviewLabel
+	// opKindLabel は種類と area のラベルの追加 (kindlabel.go)。
+	opKindLabel
 	// opReady は Draft の解除。
 	opReady
 	// opMerge は merge。
@@ -147,6 +149,8 @@ func classifyPRWrite(method, path string, fields apiFieldSet) (prOp, bool) {
 	case "POST issues/labels":
 		if labels := fields["labels[]"]; len(labels) == 1 && slices.Contains(allowLabels, labels[0]) {
 			return opReviewLabel, fields.only("labels[]")
+		} else if onlyKindLabels(labels) {
+			return opKindLabel, fields.only("labels[]")
 		}
 		return opIssueEdit, fields.only("labels[]") && len(fields) > 0
 	case "PATCH issues/":
@@ -210,12 +214,14 @@ func apiPRWriteAllowed(cl *argrule.Cmdline) bool {
 		return true
 	case opText, opReviewLabel:
 		return ghauthor.AuthoredBySelf(w.target)
+	case opKindLabel:
+		return ownPR(w.target, w.repo)
 	case opReady:
 		return readyArgsConfirmed(w.target)
 	case opIssueCreate:
 		return ghauthor.OwnedBySelf(w.repo)
 	case opIssueEdit:
-		// PR のラベルは issues/{n} でも変えられる。PR に付くラベルは自動化の引き金になるので、issue に限る。
+		// PR のラベルは issues/{n} でも変えられる。種類と area のほかのラベルは自動化の引き金になりうるので、issue に限る。
 		return ownIssue(w.target, w.repo)
 	}
 	return false

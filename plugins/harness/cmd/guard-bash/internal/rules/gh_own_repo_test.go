@@ -6,7 +6,8 @@ import (
 	"github.com/usadamasa/agents-marketplace/plugins/harness/cmd/guard-bash/internal/ghauthor"
 )
 
-// 自分 (octocat) が所有するリポジトリの issue の作成・編集と、PR の検査の再実行だけが確認なしで通ることを確かめる。
+// 自分 (octocat) が所有するリポジトリの issue の作成・編集、自分の PR への種類と area のラベルの追加、
+// PR の検査の再実行だけが確認なしで通ることを確かめる。
 func TestEvaluateGhOwnRepo(t *testing.T) {
 	ci := ".github/workflows/ci.yaml"
 	t.Cleanup(ghauthor.SetForTest(ghauthor.Stub{
@@ -15,7 +16,10 @@ func TestEvaluateGhOwnRepo(t *testing.T) {
 			"issue 42": "octocat", "issue 5": "octocat", "issue 77": "someone-else",
 			"issue https://github.com/octocat/r/issues/42": "octocat",
 			"issue https://github.com/o/r/issues/42":       "octocat",
-			"rest-issue 42":                                "octocat", "rest-issue 5": "octocat", "rest-issue 77": "someone-else",
+			"pr 5":                                         "octocat", "pr 77": "someone-else",
+			"pr https://github.com/octocat/r/pull/5": "octocat",
+			"pr https://github.com/o/r/pull/5":       "octocat",
+			"rest-issue 42":                          "octocat", "rest-issue 5": "octocat", "rest-issue 77": "someone-else",
 		},
 		PRs: map[string]bool{"issue 5": true, "rest-issue 5": true},
 		Runs: map[string]ghauthor.Run{
@@ -60,12 +64,33 @@ func TestEvaluateGhOwnRepo(t *testing.T) {
 		{"REST ラベルを付ける", "gh api repos/octocat/r/issues/42/labels -f 'labels[]=bug' -f 'labels[]=epic'", Pass, true},
 		{"REST ラベルを外す", "gh api -X DELETE repos/octocat/r/issues/42/labels/bug", Pass, true},
 		{"REST 他人のリポジトリの自分の issue のラベル", "gh api repos/o/r/issues/42/labels -f 'labels[]=bug'", Ask, false},
-		{"REST PR のラベル", "gh api repos/octocat/r/issues/5/labels -f 'labels[]=bug'", Ask, false},
 		{"REST PATCH で PR のラベル", "gh api -X PATCH repos/octocat/r/issues/5 -f 'labels[]=bug'", Ask, false},
 		{"REST 他人の issue", "gh api -X PATCH repos/octocat/r/issues/77 -f body=b", Deny, false},
 		{"REST close", "gh api -X PATCH repos/octocat/r/issues/42 -f state=closed", Ask, false},
 		{"REST 本文に close を混ぜる", "gh api -X PATCH repos/octocat/r/issues/42 -f body=b -f state=closed", Ask, false},
 		{"REST lock は対象外", "gh api -X PUT repos/octocat/r/issues/42/lock", Deny, false},
+
+		// PR に種類と area のラベルを足す
+		{"REST PR に種類と area", "gh api repos/octocat/r/issues/5/labels -f 'labels[]=enhancement' -f 'labels[]=area: dev'", Pass, true},
+		{"REST PR に tagpr", "gh api repos/octocat/r/issues/5/labels -f 'labels[]=tagpr'", Ask, false},
+		{"REST PR に tagpr:minor を混ぜる", "gh api repos/octocat/r/issues/5/labels -f 'labels[]=bug' -f 'labels[]=tagpr:minor'", Ask, false},
+		{"REST PR に risk: low", "gh api repos/octocat/r/issues/5/labels -f 'labels[]=risk: low'", Ask, false},
+		{"REST PR に claude-review を混ぜる", "gh api repos/octocat/r/issues/5/labels -f 'labels[]=bug' -f 'labels[]=claude-review'", Ask, false},
+		{"REST PR から種類を外す", "gh api -X DELETE repos/octocat/r/issues/5/labels/bug", Ask, false},
+		{"REST 他人のリポジトリの自分の PR に種類", "gh api repos/o/r/issues/5/labels -f 'labels[]=bug'", Ask, false},
+		{"REST 他人の PR に種類", "gh api repos/octocat/r/issues/77/labels -f 'labels[]=bug'", Deny, false},
+		{"PR に種類と area", "gh pr edit 5 -R octocat/r --add-label bug --add-label 'area: dev'", Pass, true},
+		{"PR にカンマ区切りの種類と area", "gh pr edit 5 -R octocat/r --add-label 'bug,area: dev'", Pass, true},
+		{"URL の PR に種類", "gh pr edit https://github.com/octocat/r/pull/5 --add-label bug", Pass, true},
+		{"他人のリポジトリの URL の PR に種類", "gh pr edit https://github.com/o/r/pull/5 --add-label bug", Ask, false},
+		{"PR にカンマ区切りで tagpr を混ぜる", "gh pr edit 5 -R octocat/r --add-label 'bug,tagpr'", Ask, false},
+		{"PR にカンマ区切りの area の後ろで tagpr を混ぜる", "gh pr edit 5 -R octocat/r --add-label 'area: dev,tagpr'", Ask, false},
+		{"PR から種類を外す", "gh pr edit 5 -R octocat/r --remove-label bug", Ask, false},
+		{"PR に種類を足して外す", "gh pr edit 5 -R octocat/r --add-label bug --remove-label tagpr", Ask, false},
+		{"PR の種類と base", "gh pr edit 5 -R octocat/r --add-label bug --base x", Ask, false},
+		{"番号を書かない PR に種類", "gh pr edit -R octocat/r --add-label bug", Ask, false},
+		{"他人のリポジトリの自分の PR に種類", "gh pr edit 5 -R o/r --add-label bug", Ask, false},
+		{"他人の PR に種類", "gh pr edit 77 -R octocat/r --add-label bug", Deny, false},
 
 		// 再実行
 		{"PR の CI の失敗した job", "gh api -X POST repos/octocat/r/actions/runs/1/rerun-failed-jobs", Pass, true},
