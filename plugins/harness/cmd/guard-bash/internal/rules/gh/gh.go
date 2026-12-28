@@ -357,6 +357,32 @@ func readyArgsConfirmed(args []string) bool {
 		ghauthor.ConfirmedOpenable(args) && ghauthor.ConfirmedLowRisk(args)
 }
 
+// mergeOnly は PR 1 つをその場でマージするだけの `gh pr merge <target>` か。
+// 通すフラグはマージの方法 (--merge / --squash / --rebase) と -R / --repo だけ。
+// ブランチ保護を越える --admin、後でマージする --auto、head を消す --delete-branch が付く形は外れる。
+func mergeOnly(cl *argrule.Cmdline) bool {
+	if cl.Args[0] != "gh" {
+		return false
+	}
+	_, pos, ok := argrule.ParseStrict(cl.Args[1:], func(fs *pflag.FlagSet) {
+		fs.StringP("repo", "R", "", "")
+		fs.BoolP("merge", "m", false, "")
+		fs.BoolP("squash", "s", false, "")
+		fs.BoolP("rebase", "r", false, "")
+	})
+	return ok && len(pos) == 3 && pos[0] == "pr" && pos[1] == "merge"
+}
+
+// releaseMergeConfirmed はリリース PR のマージを opt-in なしで通してよい対象か。
+func releaseMergeConfirmed(cl *argrule.Cmdline) bool {
+	return releaseMergeArgsConfirmed(cl.Args)
+}
+
+// releaseMergeArgsConfirmed は releaseMergeConfirmed の判定を、ghauthor の照会へ渡す argv で行う。
+func releaseMergeArgsConfirmed(args []string) bool {
+	return (ghauthor.InProject(args) || ghauthor.TargetOwnedBySelf(args)) && ghauthor.ConfirmedReleasePR(args)
+}
+
 // closeDeletesBranch は `gh pr close` が --delete-branch (-d) を伴うか。
 //
 // pflag の解析結果ではなく字面を見る。-d を ghFlags に宣言すると、-d が値を取る
@@ -614,6 +640,14 @@ var Rules = &argrule.Group{
 				"自動レビュー claude-review が最新の commit を risk: low と判定したもの。" +
 				"リリース PR (ラベル tagpr か head が tagpr-from-) と auto-merge を設定済みの PR を除く",
 		},
+		// tagpr のリリース PR は、利用者がいつマージしてもよいと決めたもの。マージだけを確認なしで通し、
+		// ready・close・edit と、リリース PR の head を含む push、タグの操作は ask のまま残す。
+		argrule.When{
+			Rule: argrule.Check{Desc: "gh pr merge <target> [--merge | --squash | --rebase] (-R は可、ほかのフラグは不可)", Fn: mergeOnly},
+			Cond: releaseMergeConfirmed,
+			Note: "プロジェクトか自分が所有するリポジトリの、tagpr が作ったリリース PR " +
+				"(ラベル tagpr と head の接頭辞 tagpr-from- が揃い、作成者が bot か自分)",
+		},
 		// -X GET / --method GET を明示した gh api は read-only。この形の -f/-F/--field は
 		// リクエストボディではなく query parameter になるため、下の「非 GET 判定」から外す
 		// (`gh api -X GET search/repositories -f q=...` が deny されていた)。
@@ -643,6 +677,7 @@ var Rules = &argrule.Group{
 			Cond: apiPRWriteAllowed,
 			Note: "PR の作成とコメント。自分が作成した PR / issue の題・本文・assignee の変更と " + strings.Join(allowLabels, " | ") +
 				" の付け外し。gh pr ready と同じ条件を満たす Draft の解除。" +
+				"gh pr merge と同じ条件を満たすリリース PR のマージ。" +
 				"自分が所有するリポジトリの issue の作成と、自分が作成した issue のラベルなどの編集、" +
 				"自分が作成した PR への " + kindLabelsDesc + " のラベルの追加",
 		},

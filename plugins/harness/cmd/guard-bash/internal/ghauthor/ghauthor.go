@@ -395,8 +395,10 @@ func parseView(out string) (authorInfo, error) {
 			info.release = info.release || slices.Contains(releaseLabels, l.Name)
 		}
 	}
+	releaseHead := strings.HasPrefix(payload.HeadRefName, releaseHeadPrefix)
+	info.releasePR = info.release && releaseHead
 	info.openable = info.labelsKnown && !info.release &&
-		payload.HeadRefName != "" && !strings.HasPrefix(payload.HeadRefName, releaseHeadPrefix) &&
+		payload.HeadRefName != "" && !releaseHead &&
 		string(payload.AutoMergeRequest) == "null"
 	return info, nil
 }
@@ -496,6 +498,7 @@ func SetForTest(s Stub) (restore func()) {
 				info.release = slices.ContainsFunc(s.Labels[key], func(l string) bool {
 					return slices.Contains(releaseLabels, l)
 				})
+				info.releasePR = info.release && strings.HasPrefix(s.Heads[key], releaseHeadPrefix)
 				info.openable = !info.release && !s.NotOpenable[key]
 				info.url, info.headOID = key, headForTest
 			}

@@ -11,3 +11,12 @@ func ConfirmedNotReleasePR(args []string) bool {
 	info, ok := authorOnly(args)
 	return ok && info.labelsKnown && !info.release
 }
+
+// ConfirmedReleasePR は argv の対象が、tagpr の作ったリリース PR だと確定したときだけ true を返す。
+//
+// ラベルと head のブランチ名の両方が揃い、作成者が bot (GitHub App の tagpr) か自分 (PAT の tagpr) のものに限る。
+// ラベルは書き込み権限があれば付けられ、head のブランチ名は fork からでも選べるので、片方だけでは言い切らない。
+func ConfirmedReleasePR(args []string) bool {
+	info, ok := authorOnly(args)
+	return ok && info.releasePR && (info.isBot || AuthoredBySelf(args))
+}

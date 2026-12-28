@@ -218,6 +218,8 @@ func apiPRWriteAllowed(cl *argrule.Cmdline) bool {
 		return ownPR(w.target, w.repo)
 	case opReady:
 		return readyArgsConfirmed(w.target)
+	case opMerge:
+		return releaseMergeArgsConfirmed(w.target)
 	case opIssueCreate:
 		return ghauthor.OwnedBySelf(w.repo)
 	case opIssueEdit:
