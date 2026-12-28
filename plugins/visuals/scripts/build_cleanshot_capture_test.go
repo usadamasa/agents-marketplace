@@ -21,7 +21,7 @@ func script(t *testing.T) string {
 }
 
 // scriptTools は build-cleanshot-capture.sh が go のほかに使うコマンド。
-var scriptTools = []string{"bash", "cat", "chmod", "dirname", "find", "git", "mkdir", "mktemp", "mv", "rm", "sort", "xargs"}
+var scriptTools = []string{"bash", "cat", "chmod", "cmp", "dirname", "find", "git", "mkdir", "mktemp", "mv", "rm", "sort", "xargs"}
 
 // pathWithoutGo は scriptTools だけを symlink で並べたディレクトリを返す。go は入れない。
 // 元の PATH から go のディレクトリを外すと、同じディレクトリにある git なども消えるため。

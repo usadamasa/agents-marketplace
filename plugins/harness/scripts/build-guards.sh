@@ -11,7 +11,7 @@
 # - 入力が前回のビルドと同じなら何もしない (go が無くても黙って終わる)
 # - go が無ければ 1 行知らせて 0 で終わる。guard のバイナリが無い間、PreToolUse の入口は deny を返すので、
 #   会話の中で原因が分かるようにする (SessionStart の stdout は会話に入る)
-# - ビルドに失敗しても 0 で終わり、log の場所を stdout に 1 行出す
+# - ビルドに失敗しても、ほかのビルドに上書きされて置けなくても 0 で終わり、log の場所を stdout に 1 行出す
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
@@ -44,6 +44,7 @@ case "$CLAUDE_PLUGIN_DATA" in
 esac
 readonly BIN_DIR="$CLAUDE_PLUGIN_DATA/bin"
 readonly LOG="$CLAUDE_PLUGIN_DATA/build-guards.log"
+readonly PLACE_ATTEMPTS=3
 
 # hash_inputs GUARD は GUARD の入力を決まった順に連結して stdout へ出す。
 hash_inputs() {
@@ -96,18 +97,58 @@ if ! mkdir -p "$BIN_DIR"; then
 fi
 
 tmp_bin=""
-tmp_stamp=""
+tmp_copy=""
 cleanup() {
-  if [ -n "$tmp_bin" ] && [ -e "$tmp_bin" ]; then
-    rm -f "$tmp_bin"
-  fi
-  if [ -n "$tmp_stamp" ] && [ -e "$tmp_stamp" ]; then
-    rm -f "$tmp_stamp"
-  fi
+  local file
+  for file in "$tmp_bin" "$tmp_copy"; do
+    if [ -n "$file" ]; then
+      rm -f "$file"
+    fi
+  done
 }
 trap cleanup EXIT
 
+# install_file MODE DST は stdin の中身で DST を置き換える。DST が無くなる瞬間を作らないよう、同じディレクトリから mv する。
+install_file() {
+  if ! tmp_copy=$(mktemp "$BIN_DIR/.guard.copy.XXXXXX"); then
+    printf 'build-guards: mktemp failed in %s\n' "$BIN_DIR" >&2
+    exit 1
+  fi
+  if ! cat >"$tmp_copy"; then
+    printf 'build-guards: write failed: %s\n' "$tmp_copy" >&2
+    exit 1
+  fi
+  if ! chmod "$1" "$tmp_copy"; then
+    printf 'build-guards: chmod failed: %s\n' "$tmp_copy" >&2
+    exit 1
+  fi
+  if ! mv "$tmp_copy" "$2"; then
+    printf 'build-guards: mv failed: %s -> %s\n' "$tmp_copy" "$2" >&2
+    exit 1
+  fi
+  tmp_copy=""
+}
+
+# place_guard GUARD STAMP は $tmp_bin と STAMP を GUARD の置き場へ置く。上書きされ続けて置けなければ 1 を返す。
+# 古いバージョンの plugin のビルドが同時に動いていると、置いたバイナリを上書きされることがある。
+# SessionStart hook を待たせないよう lock は取らず、置いた結果を確かめて置き直す。
+# 古いバイナリに新しい stamp が付くと次の --if-stale がビルドを省くので、stamp を書く前と後の両方で確かめる。
+place_guard() {
+  local -r bin="$BIN_DIR/$1"
+  local i
+  for ((i = 0; i < PLACE_ATTEMPTS; i++)); do
+    install_file 755 "$bin" <"$tmp_bin"
+    cmp -s "$tmp_bin" "$bin" || continue
+    install_file 600 "$bin.stamp" <<<"$2"
+    if cmp -s "$tmp_bin" "$bin"; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 : >"$LOG"
+overwritten=false
 for guard in $stale; do
   stamp=$(stamp_of "$guard")
   if ! tmp_bin=$(mktemp "$BIN_DIR/.$guard.XXXXXX"); then
@@ -124,32 +165,22 @@ for guard in $stale; do
     printf 'build-guards: go build failed for %s (log: %s)\n' "$guard" "$LOG" >&2
     exit 1
   fi
-  if ! chmod 755 "$tmp_bin"; then
-    printf 'build-guards: chmod failed: %s\n' "$tmp_bin" >&2
-    exit 1
-  fi
-  if ! mv "$tmp_bin" "$BIN_DIR/$guard"; then
-    printf 'build-guards: mv failed: %s -> %s\n' "$tmp_bin" "$BIN_DIR/$guard" >&2
-    exit 1
-  fi
-  tmp_bin=""
-
-  # stamp はバイナリを置いた後に書く。逆順だと、途中で落ちたとき古いバイナリが新しい入力を名乗る。
-  if ! tmp_stamp=$(mktemp "$BIN_DIR/.$guard.stamp.XXXXXX"); then
-    printf 'build-guards: mktemp failed in %s\n' "$BIN_DIR" >&2
-    exit 1
-  fi
-  if ! printf '%s\n' "$stamp" >"$tmp_stamp"; then
-    printf 'build-guards: write failed: %s\n' "$tmp_stamp" >&2
-    exit 1
-  fi
-  if ! mv "$tmp_stamp" "$BIN_DIR/$guard.stamp"; then
-    printf 'build-guards: mv failed: %s -> %s\n' "$tmp_stamp" "$BIN_DIR/$guard.stamp" >&2
-    exit 1
-  fi
-  tmp_stamp=""
-
-  if [ "$if_stale" = false ]; then
+  if ! place_guard "$guard" "$stamp"; then
+    rm -f "$BIN_DIR/$guard.stamp"
+    printf 'build-guards: %s was overwritten by another build %d times: %s\n' "$guard" "$PLACE_ATTEMPTS" "$BIN_DIR/$guard" >>"$LOG"
+    if [ "$if_stale" = true ]; then
+      printf 'harness: ほかのビルドに上書きされ、今のバージョンの %s を置けなかった。記録は %s にある\n' "$guard" "$LOG"
+    else
+      cat "$LOG" >&2
+    fi
+    # バイナリの無い guard は対象のツール呼び出しを deny するので、残りの guard のビルドを続ける
+    overwritten=true
+  elif [ "$if_stale" = false ]; then
     printf 'built %s\n' "$BIN_DIR/$guard"
   fi
+  cleanup
 done
+
+if [ "$overwritten" = true ] && [ "$if_stale" = false ]; then
+  exit 1
+fi

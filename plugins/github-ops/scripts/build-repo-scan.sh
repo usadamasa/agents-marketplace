@@ -10,7 +10,7 @@
 # - 入力が前回のビルドと同じなら何もしない
 # - go が無ければ黙って終わる。github-ops の他の skill は go を要らないので、セッションを止めず警告も出さない。
 #   repo-scan が要る skill は、バイナリが無いことを呼ぶ前に確かめて利用者に伝える
-# - ビルドに失敗しても 0 で終わり、log の場所を stdout に 1 行出す (SessionStart の stdout は会話に入る)
+# - ビルドに失敗しても、ほかのビルドに上書きされて置けなくても 0 で終わり、log の場所を stdout に 1 行出す (SessionStart の stdout は会話に入る)
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
@@ -44,6 +44,7 @@ readonly BIN_DIR="$CLAUDE_PLUGIN_DATA/bin"
 readonly BIN="$BIN_DIR/repo-scan"
 readonly STAMP="$BIN_DIR/repo-scan.stamp"
 readonly LOG="$CLAUDE_PLUGIN_DATA/build-repo-scan.log"
+readonly PLACE_ATTEMPTS=3
 
 if ! command -v go >/dev/null 2>&1; then
   if [ "$if_stale" = true ]; then
@@ -75,14 +76,14 @@ if ! mkdir -p "$BIN_DIR"; then
 fi
 
 tmp_bin=""
-tmp_stamp=""
+tmp_copy=""
 cleanup() {
-  if [ -n "$tmp_bin" ] && [ -e "$tmp_bin" ]; then
-    rm -f "$tmp_bin"
-  fi
-  if [ -n "$tmp_stamp" ] && [ -e "$tmp_stamp" ]; then
-    rm -f "$tmp_stamp"
-  fi
+  local file
+  for file in "$tmp_bin" "$tmp_copy"; do
+    if [ -n "$file" ]; then
+      rm -f "$file"
+    fi
+  done
 }
 trap cleanup EXIT
 
@@ -101,30 +102,55 @@ if ! GOTOOLCHAIN=auto go build -C "$PLUGIN_ROOT" -o "$tmp_bin" ./cmd/repo-scan >
   printf 'build-repo-scan: go build failed (log: %s)\n' "$LOG" >&2
   exit 1
 fi
-if ! chmod 755 "$tmp_bin"; then
-  printf 'build-repo-scan: chmod failed: %s\n' "$tmp_bin" >&2
-  exit 1
-fi
-if ! mv "$tmp_bin" "$BIN"; then
-  printf 'build-repo-scan: mv failed: %s -> %s\n' "$tmp_bin" "$BIN" >&2
-  exit 1
-fi
-tmp_bin=""
 
-# stamp はバイナリを置いた後に書く。逆順だと、途中で落ちたとき古いバイナリが新しい入力を名乗る。
-if ! tmp_stamp=$(mktemp "$BIN_DIR/.repo-scan.stamp.XXXXXX"); then
-  printf 'build-repo-scan: mktemp failed in %s\n' "$BIN_DIR" >&2
+# install_file MODE DST は stdin の中身で DST を置き換える。DST が無くなる瞬間を作らないよう、同じディレクトリから mv する。
+install_file() {
+  if ! tmp_copy=$(mktemp "$BIN_DIR/.repo-scan.copy.XXXXXX"); then
+    printf 'build-repo-scan: mktemp failed in %s\n' "$BIN_DIR" >&2
+    exit 1
+  fi
+  if ! cat >"$tmp_copy"; then
+    printf 'build-repo-scan: write failed: %s\n' "$tmp_copy" >&2
+    exit 1
+  fi
+  if ! chmod "$1" "$tmp_copy"; then
+    printf 'build-repo-scan: chmod failed: %s\n' "$tmp_copy" >&2
+    exit 1
+  fi
+  if ! mv "$tmp_copy" "$2"; then
+    printf 'build-repo-scan: mv failed: %s -> %s\n' "$tmp_copy" "$2" >&2
+    exit 1
+  fi
+  tmp_copy=""
+}
+
+# place_binary は $tmp_bin と $stamp を置き場へ置く。上書きされ続けて置けなければ 1 を返す。
+# 古いバージョンの plugin のビルドが同時に動いていると、置いたバイナリを上書きされることがある。
+# SessionStart hook を待たせないよう lock は取らず、置いた結果を確かめて置き直す。
+# 古いバイナリに新しい stamp が付くと次の --if-stale がビルドを省くので、stamp を書く前と後の両方で確かめる。
+place_binary() {
+  local i
+  for ((i = 0; i < PLACE_ATTEMPTS; i++)); do
+    install_file 755 "$BIN" <"$tmp_bin"
+    cmp -s "$tmp_bin" "$BIN" || continue
+    install_file 600 "$STAMP" <<<"$stamp"
+    if cmp -s "$tmp_bin" "$BIN"; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+if ! place_binary; then
+  rm -f "$STAMP"
+  printf 'build-repo-scan: repo-scan was overwritten by another build %d times: %s\n' "$PLACE_ATTEMPTS" "$BIN" >>"$LOG"
+  if [ "$if_stale" = true ]; then
+    printf 'github-ops: ほかのビルドに上書きされ、今のバージョンの repo-scan を置けなかった。記録は %s にある\n' "$LOG"
+    exit 0
+  fi
+  cat "$LOG" >&2
   exit 1
 fi
-if ! printf '%s\n' "$stamp" >"$tmp_stamp"; then
-  printf 'build-repo-scan: write failed: %s\n' "$tmp_stamp" >&2
-  exit 1
-fi
-if ! mv "$tmp_stamp" "$STAMP"; then
-  printf 'build-repo-scan: mv failed: %s -> %s\n' "$tmp_stamp" "$STAMP" >&2
-  exit 1
-fi
-tmp_stamp=""
 
 if [ "$if_stale" = false ]; then
   printf 'built %s\n' "$BIN"

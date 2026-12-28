@@ -20,7 +20,7 @@ func script(t *testing.T) string {
 }
 
 // scriptTools は build-repo-scan.sh が go のほかに使うコマンド。
-var scriptTools = []string{"bash", "cat", "chmod", "dirname", "git", "mkdir", "mktemp", "mv", "rm"}
+var scriptTools = []string{"bash", "cat", "chmod", "cmp", "dirname", "git", "mkdir", "mktemp", "mv", "rm"}
 
 // pathWithoutGo は scriptTools だけを symlink で並べたディレクトリを返す。go は入れない。
 // 元の PATH から go のディレクトリを外すと、同じディレクトリにある git なども消えるため。
