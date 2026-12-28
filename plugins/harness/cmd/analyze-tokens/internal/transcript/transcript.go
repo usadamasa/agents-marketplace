@@ -36,6 +36,14 @@ type ToolUse struct {
 	FilePath     string
 	ContentChars int    // Write の content の長さ (UTF-8 バイト)。Edit は数えない
 	CommandHead  string // Bash の先頭語だけ。コマンド全体は出力しない
+	Skill        string // Skill の input.skill
+	SubagentType string // Agent / Task の input.subagent_type
+}
+
+// Command は利用者が打った slash command 1 回。
+type Command struct {
+	Name string // 先頭の / を除いた名前
+	TS   time.Time
 }
 
 // ToolResult は user 行の tool_result。Chars は transcript に入った JSON の長さ (= context に入った量)。
@@ -76,6 +84,7 @@ type Session struct {
 	AgentType   string // subagent の種別 (meta.json の agentType)
 	Turns       []*Turn
 	ToolResults []ToolResult
+	Commands    []Command
 	ModeEvents  map[int]bool // permission mode が変わった直後の Turn の index
 	Compactions []Compaction
 	Subagents   []*Session
@@ -121,13 +130,14 @@ func (s *Session) UsedOneHourTTL() bool {
 // dedup はファイルを跨いだ message.id の重複排除。resume / fork は履歴を新しいファイルへ写すので、
 // 同じ message.id が複数ファイルに現れる。最初に見たファイルだけが数える。
 type dedup struct {
-	owner map[string]string // message.id → 最初に見たファイル
-	count int               // 他ファイルで数えなかったメッセージ数
+	owner    map[string]string // message.id → 最初に見たファイル
+	count    int               // 他ファイルで数えなかったメッセージ数
+	commands map[string]bool   // slash command を数えた user 行の uuid
 }
 
 // newDedup は空の dedup を返す。
 func newDedup() *dedup {
-	return &dedup{owner: map[string]string{}}
+	return &dedup{owner: map[string]string{}, commands: map[string]bool{}}
 }
 
 type usageJSON struct {
@@ -144,6 +154,7 @@ type usageJSON struct {
 // line は JSONL 1 行のうち要る部分。
 type line struct {
 	Type           string `json:"type"`
+	UUID           string `json:"uuid"`
 	Subtype        string `json:"subtype"`
 	IsSidechain    bool   `json:"isSidechain"`
 	Timestamp      string `json:"timestamp"`
@@ -222,6 +233,7 @@ func (p *parser) handle(l *line) {
 	case "assistant":
 		p.handleAssistant(l)
 	case "user":
+		p.handleCommand(l)
 		if !p.skipping && !p.foreign(l) {
 			p.handleUser(l)
 		}
@@ -326,6 +338,63 @@ func (p *parser) handleUser(l *line) {
 	}
 }
 
+// commandNameRe は slash command の名前。Claude Code は利用者の打った command を
+// <command-name>/name</command-name> の形で user 行の本文に残す。
+var commandNameRe = regexp.MustCompile(`<command-name>/?([^<\s]+)</command-name>`)
+
+// handleCommand は利用者が打った slash command を拾う。resume / fork で写された行は uuid で 1 回だけ数える。
+func (p *parser) handleCommand(l *line) {
+	if l.IsSidechain || l.Message == nil || l.Timestamp == "" {
+		return
+	}
+	name := commandName(l.Message.Content)
+	if name == "" {
+		return
+	}
+	ts, err := time.Parse(time.RFC3339Nano, l.Timestamp)
+	if err != nil {
+		return
+	}
+	if l.UUID != "" {
+		if p.d.commands[l.UUID] {
+			return
+		}
+		p.d.commands[l.UUID] = true
+	}
+	p.s.Commands = append(p.s.Commands, Command{Name: name, TS: ts})
+}
+
+// commandName は user 行の本文が slash command ならその名前を返す。
+// 本文の先頭が command のタグで始まる行だけを command と見る。
+// タグの文字列を途中に含むだけの発話 (コードの貼り付けなど) を数えないため。
+func commandName(content json.RawMessage) string {
+	var text string
+	if json.Unmarshal(content, &text) != nil {
+		var blocks []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		}
+		if json.Unmarshal(content, &blocks) != nil {
+			return ""
+		}
+		for _, b := range blocks {
+			if b.Type == "text" {
+				text = b.Text
+				break
+			}
+		}
+	}
+	text = strings.TrimSpace(text)
+	if !strings.HasPrefix(text, "<command-name>") && !strings.HasPrefix(text, "<command-message>") {
+		return ""
+	}
+	m := commandNameRe.FindStringSubmatch(text)
+	if m == nil {
+		return ""
+	}
+	return m[1]
+}
+
 func parseUsage(u *usageJSON) Usage {
 	out := Usage{Input: u.InputTokens, CacheRead: u.CacheReadInputTokens, Output: u.OutputTokens}
 	if cc := u.CacheCreation; cc != nil && cc.FiveMinute+cc.OneHour > 0 {
@@ -347,12 +416,20 @@ func parseToolUses(content json.RawMessage) []ToolUse {
 			continue
 		}
 		var in struct {
-			FilePath string          `json:"file_path"`
-			Content  json.RawMessage `json:"content"`
-			Command  string          `json:"command"`
+			FilePath     string          `json:"file_path"`
+			Content      json.RawMessage `json:"content"`
+			Command      string          `json:"command"`
+			Skill        string          `json:"skill"`
+			SubagentType string          `json:"subagent_type"`
 		}
 		_ = json.Unmarshal(b.Input, &in)
 		u := ToolUse{ID: b.ID, Name: b.Name, FilePath: in.FilePath, CommandHead: commandHead(in.Command)}
+		switch b.Name {
+		case "Skill":
+			u.Skill = in.Skill
+		case "Agent", "Task":
+			u.SubagentType = in.SubagentType
+		}
 		var content string
 		if json.Unmarshal(in.Content, &content) == nil {
 			u.ContentChars = len(content)

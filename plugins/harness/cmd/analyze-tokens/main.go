@@ -1,5 +1,6 @@
 // analyze-tokens は ~/.claude/projects の transcript を横断して token の浪費を見つけ、
-// 推定 USD の大きい順に並べる。message の本文は出力しない (セッション名、project slug、
+// 推定 USD の大きい順に並べる。--components を付けると、代わりに skill・slash command・agent・
+// MCP server の利用を数える。message の本文は出力しない (セッション名、project slug、
 // ファイルパス、ツール名、Bash の先頭語、数値だけ)。ネットワークには出ない。
 package main
 
@@ -28,6 +29,7 @@ type runOptions struct {
 	Rule        string // findings をこのルール (R1〜R6) だけに絞る。by_rule は絞らない
 	PricingPath string
 	Thresholds  []string
+	Components  bool // token の監査の代わりに、skill・slash command・agent・MCP server の利用を数える
 	Now         time.Time
 }
 
@@ -42,6 +44,7 @@ func main() {
 	flag.StringVar(&opts.PricingPath, "pricing", "", "価格表 JSON (省略時: 同梱の pricing.json)")
 	flag.Func("threshold", "検出の閾値を NAME=VALUE で上書き (繰り返し可)。使えるもの: "+strings.Join(thresholdNames(), ", "),
 		func(s string) error { opts.Thresholds = append(opts.Thresholds, s); return nil })
+	flag.BoolVar(&opts.Components, "components", false, "token の監査の代わりに、skill・slash command・agent・MCP server の利用回数と最後に使った日を出す")
 	flag.Parse()
 
 	if opts.ProjectsDir == "" {
@@ -94,6 +97,13 @@ func run(w io.Writer, opts runOptions) error {
 	if err != nil {
 		return err
 	}
+	days := opts.Days
+	if opts.All {
+		days = 0
+	}
+	if opts.Components {
+		return writeJSON(w, buildComponentReport(loaded, days, opts.Now))
+	}
 
 	var findings []Finding
 	for _, s := range loaded.Sessions {
@@ -104,11 +114,10 @@ func run(w io.Writer, opts runOptions) error {
 	}
 	sort.SliceStable(findings, func(i, j int) bool { return findings[i].WasteUSD > findings[j].WasteUSD })
 
-	days := opts.Days
-	if opts.All {
-		days = 0
-	}
-	rep := buildReport(loaded, findings, p, reportOptions{Top: opts.Top, Rule: opts.Rule, Days: days})
+	return writeJSON(w, buildReport(loaded, findings, p, reportOptions{Top: opts.Top, Rule: opts.Rule, Days: days}))
+}
+
+func writeJSON(w io.Writer, rep any) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	if err := enc.Encode(rep); err != nil {
