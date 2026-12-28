@@ -36,6 +36,34 @@ func TestParseViewOpenable(t *testing.T) {
 	}
 }
 
+// releasePR は、ラベル tagpr と head の接頭辞 tagpr-from- の両方を出力から確かめられたときだけ true になる。
+func TestParseViewReleasePR(t *testing.T) {
+	const author = `"author":{"is_bot":true,"login":"app/tagpr-bot"}`
+	cases := []struct {
+		name string
+		out  string
+		want bool
+	}{
+		{"ラベルと head が揃う", `{` + author + `,"labels":[{"name":"tagpr"}],"headRefName":"tagpr-from-2026.1227.0"}`, true},
+		{"ラベルだけ", `{` + author + `,"labels":[{"name":"tagpr"}],"headRefName":"feature-x"}`, false},
+		{"head だけ", `{` + author + `,"labels":[],"headRefName":"tagpr-from-2026.1227.0"}`, false},
+		{"head が接頭辞を途中に含むだけ", `{` + author + `,"labels":[{"name":"tagpr"}],"headRefName":"feat/tagpr-from-x"}`, false},
+		{"headRefName が無い出力", `{` + author + `,"labels":[{"name":"tagpr"}]}`, false},
+		{"labels が無い出力", `{` + author + `,"headRefName":"tagpr-from-2026.1227.0"}`, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := parseView(tc.out)
+			if err != nil {
+				t.Fatalf("parseView() = %v", err)
+			}
+			if got.releasePR != tc.want {
+				t.Errorf("releasePR = %v, want %v", got.releasePR, tc.want)
+			}
+		})
+	}
+}
+
 // review は reviewsJQ が出す 1 件分の行を作る。
 func review(t *testing.T, commit, body string) string {
 	t.Helper()
