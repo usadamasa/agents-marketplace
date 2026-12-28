@@ -21,6 +21,25 @@ skill の本文・references・scripts・`plugin.json` の description のどれ
 - 上げるのは変えた plugin だけ。変えていない plugin の `version` は触らない。
 - `marketplace.json` のエントリには `version` を書かない (`plugin.json` の値が優先され、食い違うと validate が落ちる)。
 
+## Go を変えたら sha256 を更新する
+
+Go を同梱する plugin (`plugins/<name>/go.mod` がある) は、ビルド済みのバイナリを plugin の版ごとの GitHub Release
+(タグは `<name>-<版>`) から配る。main へ入ると `release.yaml` が、まだ Release の無い版に作って載せる。
+利用者の手元の `build-*.sh` は、Release から取った物を `plugins/<name>/release-binaries.sha256` と照合し、
+合うときだけ使う (`scripts/fetch-release-bin.sh`)。合わなければ今までどおり go でビルドする。
+
+- plugin の Go のソース、埋め込むファイル、`go.mod`、`go.sum` を変えたら、同じ PR で次を実行して
+  `release-binaries.sha256` を更新する。CI の go-test が同じ物を作り直して突き合わせ、合わなければ落ちる。
+
+  ```sh
+  scripts/release-checksums.sh <name>
+  ```
+
+- `cmd/` にコマンドを足したら、同じスクリプトが載せる物に加える。`build-*.sh` から
+  `fetch-release-bin.sh <コマンド> <置き先>` を呼ぶ。
+- `scripts/fetch-release-bin.sh` は Go を同梱する plugin の間で同じ内容にする (`tests/fetch-release-bin.bats` が見る)。
+- version を上げずに Go を変えると、その版の Release は古いバイナリのままになる。手元では sha256 が合わず、go のビルドに戻る。
+
 ## skill を移すとき
 
 1. 中身を公開してよいか確かめる。このリポジトリは公開されている。

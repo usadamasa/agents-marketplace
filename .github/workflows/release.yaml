@@ -1,0 +1,89 @@
+name: release
+
+# Go を同梱する plugin のビルド済みのバイナリを、plugin の版ごとの GitHub Release に載せる。
+# タグは <plugin 名>-<版>。main へ入るたびに、まだ Release の無い版を見つけて作る (人の確認は挟まない)。
+# 利用者の手元の build-*.sh は、この Release から取った物を plugins/<plugin>/release-binaries.sha256 と照合して使う。
+# 合わない物は使われないので、この workflow が載せる物は validate.yml の go-test が突き合わせた物と同じになる。
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'plugins/**'
+      - 'scripts/release-checksums.sh'
+      - '.github/workflows/release.yaml'
+
+# 同じ版の Release を 2 つの run が同時に作らないよう、1 本ずつ動かす
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # 公開済みの Release が無い <plugin 名>-<版> を選ぶ。draft のまま残った Release は見えないので、載せ直しの対象になる
+  plan:
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    outputs:
+      plugins: ${{ steps.plan.outputs.plugins }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          plugins=()
+          for mod in plugins/*/go.mod; do
+            [ -e "$mod" ] || continue
+            dir=${mod%/go.mod}
+            plugin=${dir#plugins/}
+            version=$(jq -er '.version' "$dir/.claude-plugin/plugin.json")
+            if gh release view "$plugin-$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              printf 'released: %s-%s\n' "$plugin" "$version"
+              continue
+            fi
+            plugins+=("$plugin")
+          done
+          printf 'plugins=%s\n' "$(jq -nc '$ARGS.positional' --args "${plugins[@]}")" | tee -a "$GITHUB_OUTPUT"
+
+  release:
+    needs:
+      - plan
+    if: needs.plan.outputs.plugins != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        plugin: ${{ fromJSON(needs.plan.outputs.plugins) }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: meta
+        env:
+          PLUGIN: ${{ matrix.plugin }}
+        run: |
+          set -euo pipefail
+          version=$(jq -er '.version' "plugins/$PLUGIN/.claude-plugin/plugin.json")
+          {
+            printf 'tag=%s-%s\n' "$PLUGIN" "$version"
+            printf 'packages<<PACKAGES_EOF\n'
+            scripts/release-checksums.sh --packages "$PLUGIN"
+            printf 'PACKAGES_EOF\n'
+          } | tee -a "$GITHUB_OUTPUT"
+
+      # Release を draft で作り、バイナリと checksum を載せてから公開する。ビルドの step には token が渡らない
+      - uses: usadamasa/gh-manage/actions/release-go-binaries@v2026.1228.19
+        with:
+          tag: ${{ steps.meta.outputs.tag }}
+          working-directory: plugins/${{ matrix.plugin }}
+          packages: ${{ steps.meta.outputs.packages }}
+          create: true

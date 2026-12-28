@@ -7,6 +7,9 @@
 # 建て直しの判定は guard ごとに、入力の hash を stamp と比べて行う。入力は plugin 直下の go.mod と go.sum、
 # cmd/<guard> と internal の下の *.go。
 #
+# バイナリは、まず plugin の版の GitHub Release から取る (fetch-release-bin.sh)。plugin と一緒に配る release-binaries.sha256 と
+# sha256 が合うときだけ使い、使えないときは go でビルドする。以下の go の扱いは、Release の物を使えなかったときの話。
+#
 # --if-stale は SessionStart hook 用。
 # - 入力が前回のビルドと同じなら何もしない (go が無くても黙って終わる)
 # - go が無ければ 1 行知らせて 0 で終わる。guard のバイナリが無い間、PreToolUse の入口は deny を返すので、
@@ -82,15 +85,6 @@ if [ -z "$stale" ]; then
   exit 0
 fi
 
-if ! command -v go >/dev/null 2>&1; then
-  if [ "$if_stale" = true ]; then
-    printf 'harness: go が PATH に無いため guard (%s) をビルドできない。バイナリが無い間、guard の対象のツール呼び出しは deny される。Go を入れてセッションを開き直す\n' "${stale# }"
-    exit 0
-  fi
-  printf 'build-guards: go not found in PATH. Install Go (https://go.dev/doc/install) and run this script again\n' >&2
-  exit 1
-fi
-
 if ! mkdir -p "$BIN_DIR"; then
   printf 'build-guards: mkdir failed: %s\n' "$BIN_DIR" >&2
   exit 1
@@ -155,15 +149,28 @@ for guard in $stale; do
     printf 'build-guards: mktemp failed in %s\n' "$BIN_DIR" >&2
     exit 1
   fi
-  # GOTOOLCHAIN=auto はこの呼び出しにだけ渡す。PATH の go が go.mod より古くても toolchain を取りに行ける。
-  if ! GOTOOLCHAIN=auto go build -C "$PLUGIN_ROOT" -o "$tmp_bin" "./cmd/$guard" >>"$LOG" 2>&1; then
-    if [ "$if_stale" = true ]; then
-      printf 'harness: %s のビルドに失敗した。原因は %s にある。バイナリが無い間、guard の対象のツール呼び出しは deny される\n' "$guard" "$LOG"
-      exit 0
+  # plugin の版の Release にビルド済みのバイナリがあり、plugin と一緒に配る release-binaries.sha256 と sha256 が合えば、それを使う。
+  # 使えないとき (取れない、合わない、配っていない OS と CPU) は、理由を log に残して go でビルドする。
+  if ! "$SCRIPT_DIR/fetch-release-bin.sh" "$guard" "$tmp_bin" >>"$LOG" 2>&1; then
+    if ! command -v go >/dev/null 2>&1; then
+      if [ "$if_stale" = true ]; then
+        printf 'harness: Release のビルド済みの %s を使えず、go も PATH に無いためビルドできない。記録は %s にある。バイナリが無い間、guard の対象のツール呼び出しは deny される。Go を入れてセッションを開き直す\n' "$guard" "$LOG"
+        exit 0
+      fi
+      cat "$LOG" >&2
+      printf 'build-guards: go not found in PATH. Install Go (https://go.dev/doc/install) and run this script again\n' >&2
+      exit 1
     fi
-    cat "$LOG" >&2
-    printf 'build-guards: go build failed for %s (log: %s)\n' "$guard" "$LOG" >&2
-    exit 1
+    # GOTOOLCHAIN=auto はこの呼び出しにだけ渡す。PATH の go が go.mod より古くても toolchain を取りに行ける。
+    if ! GOTOOLCHAIN=auto go build -C "$PLUGIN_ROOT" -o "$tmp_bin" "./cmd/$guard" >>"$LOG" 2>&1; then
+      if [ "$if_stale" = true ]; then
+        printf 'harness: %s のビルドに失敗した。原因は %s にある。バイナリが無い間、guard の対象のツール呼び出しは deny される\n' "$guard" "$LOG"
+        exit 0
+      fi
+      cat "$LOG" >&2
+      printf 'build-guards: go build failed for %s (log: %s)\n' "$guard" "$LOG" >&2
+      exit 1
+    fi
   fi
   if ! place_guard "$guard" "$stamp"; then
     rm -f "$BIN_DIR/$guard.stamp"

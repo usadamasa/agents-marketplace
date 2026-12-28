@@ -2,7 +2,9 @@
 
 GitHub の issue・PR レビューのコメント・Actions CI と、ローカルのリポジトリ操作の skill をまとめた plugin。
 リポジトリの追従 (repo-sync skill) は同梱の Go の CLI `repo-scan` が行う。
-repo-scan は SessionStart hook が `${CLAUDE_PLUGIN_DATA}/bin/repo-scan` へビルドする (Go が要る)。
+repo-scan は SessionStart hook が `${CLAUDE_PLUGIN_DATA}/bin/repo-scan` へ用意する。
+plugin の版の GitHub Release (タグは `github-ops-<版>`) からビルド済みのバイナリを取り、plugin と一緒に配る
+`release-binaries.sha256` と sha256 が合えば使う。使えないときは手元の Go でビルドする (Go が要る)。
 
 marketplace を[リポジトリの README の「使い方」](../../README.md#使い方)のとおりに登録してから、
 次のコマンドで install する。
