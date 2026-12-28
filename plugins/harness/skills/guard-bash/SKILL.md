@@ -51,6 +51,14 @@ ask には 2 種類ある。
 リリース PR は、gh の側ではラベル `tagpr`、git の側では head ブランチ名の接頭辞 `tagpr-from-` で見分ける。
 opt-in なしで通す `gh pr ready` では、gh の側でも両方を見る。
 
+リリース PR のマージは確認なしで通る。条件は次のすべて。
+
+- ラベル `tagpr` と head の接頭辞 `tagpr-from-` が揃い、作成者が bot か自分
+- プロジェクトか自分が所有するリポジトリの PR
+- `gh pr merge <番号か URL> [--merge | --squash | --rebase] [-R <owner>/<repo>]` か、REST の `PUT .../pulls/<n>/merge`
+
+`--admin`・`--auto`・`--delete-branch` を伴う形と、リリース PR へのほかの書き込みは ask か deny のまま。
+
 ### 照会で確かめられない形と、照会が効く書き方
 
 次の形は、照会で確かめられないので ask になる。右の列の書き方で実行し直すと、照会の結果で判定が決まる。

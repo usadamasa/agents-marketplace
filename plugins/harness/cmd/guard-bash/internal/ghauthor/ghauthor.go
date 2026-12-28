@@ -240,6 +240,8 @@ type authorInfo struct {
 	labelsKnown bool
 	// release はリリース PR のラベルが付いているか (release.go)。
 	release bool
+	// releasePR はリリース PR だと確定したか。ラベルと head のブランチ名の両方で見分ける (release.go)。
+	releasePR bool
 	// openable は Draft を外しても別の操作の引き金にならないと確定したか。PR のときだけ true になる (ready.go)。
 	openable bool
 	// url は PR / issue の URL。
@@ -393,8 +395,10 @@ func parseView(out string) (authorInfo, error) {
 			info.release = info.release || slices.Contains(releaseLabels, l.Name)
 		}
 	}
+	releaseHead := strings.HasPrefix(payload.HeadRefName, releaseHeadPrefix)
+	info.releasePR = info.release && releaseHead
 	info.openable = info.labelsKnown && !info.release &&
-		payload.HeadRefName != "" && !strings.HasPrefix(payload.HeadRefName, releaseHeadPrefix) &&
+		payload.HeadRefName != "" && !releaseHead &&
 		string(payload.AutoMergeRequest) == "null"
 	return info, nil
 }
@@ -444,6 +448,8 @@ type Stub struct {
 	Bots map[string]bool
 	// Labels は同じキーから PR のラベル名への対応。未登録のキーはラベルの無い PR 扱い。
 	Labels map[string][]string
+	// Heads は同じキーから PR の head のブランチ名への対応。未登録のキーはリリース PR の head ではない扱い。
+	Heads map[string]string
 	// LabelsUnknown は、ラベルを取れなかった形として扱うキー。
 	LabelsUnknown map[string]bool
 	// NotOpenable は、Draft を外すと別の操作の引き金になりうる (か、確かめられない) PR として扱うキー。
@@ -492,6 +498,7 @@ func SetForTest(s Stub) (restore func()) {
 				info.release = slices.ContainsFunc(s.Labels[key], func(l string) bool {
 					return slices.Contains(releaseLabels, l)
 				})
+				info.releasePR = info.release && strings.HasPrefix(s.Heads[key], releaseHeadPrefix)
 				info.openable = !info.release && !s.NotOpenable[key]
 				info.url, info.headOID = key, headForTest
 			}
