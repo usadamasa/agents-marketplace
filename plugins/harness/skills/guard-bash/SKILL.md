@@ -57,7 +57,7 @@ opt-in なしで通す `gh pr ready` では、gh の側でも両方を見る。
 
 | ask になる形 | 照会が効く書き方 |
 | ---- | ---- |
-| chain の途中に `cd` / `pushd` / `popd` がある (`command cd` や `builtin cd` も同じ)、`env -C` や `find -execdir` で実行する | 対象のリポジトリを cwd にして、素の 1 文で実行する |
+| chain に `cd` / `pushd` / `popd` がある (`command cd` や `builtin cd` も同じ)、`env -C` や `find -execdir` で実行する | 対象のリポジトリを cwd にして、素の 1 文で実行する。`cd` が先頭の 1 つだけなら、`cd <絶対パス> && <コマンド>` でも移った先のリポジトリを照会する |
 | 関数の定義かループがあるコマンドの、どこかに `cd` がある | 同上 |
 | `git -C` / `--git-dir` / `--work-tree` 付き、`GIT_DIR` / `GIT_CONFIG_*` の代入 | 同上 |
 | `GH_REPO` / `GH_HOST` の代入 | `-R <owner>/<repo>` で対象を渡す |
@@ -65,6 +65,11 @@ opt-in なしで通す `gh pr ready` では、gh の側でも両方を見る。
 | gh の番号や URL を verb の直後に置いていない (`gh pr merge --squash 5`) | `gh pr merge 5 --squash` |
 | ブランチと同名のローカルのタグがある | `refs/heads/<name>` で完全修飾する |
 | `push.followTags` が true のリポジトリでの push | `--no-follow-tags` を付ける |
+
+`cd <絶対パス> &&` で照会が効くのは、全体を `&&` だけでつなぎ、パスに変数・`..`・glob を書かない形に限る。
+パスを読めない `cd` でも、`&&` でつないだ `gh api repos/<owner>/<repo>/...` は、対象が字面で決まるので照会する。
+strict sandbox の環境では、cwd の外への `cd` を `git` / `gh` の前に置くと、照合が外れて deny になる
+(harness:sandbox-troubleshooting skill)。そこで通るのは、cwd 自身への `cd` だけになる。
 
 `.envrc` などが `GH_REPO` / `GH_HOST` / `GIT_DIR` を Bash のシェルにだけ載せているセッションでは、
 どの書き方でも ask になる。hook から値が見えないためで、実行し直しても通らない。
@@ -96,7 +101,7 @@ git の hook を飛ばす形と、引数に現れないオプションを curl �
 deny の行と `--attach` の行は、opt-in が成立していても判定が変わらない。
 `--attach` はローカルのファイルを GitHub へ上げるので、確認ではどのファイルが出ていくかを見る。
 
-### 自分のリポジトリの issue と CI の再実行
+### 自分のリポジトリの issue・ラベル・CI の再実行
 
 自分のアカウントが所有するリポジトリでは、次の操作が opt-in なしで通る。`gh api` の形も同じになる。
 
@@ -104,9 +109,11 @@ deny の行と `--attach` の行は、opt-in が成立していても判定が�
 | ---- | ---- |
 | issue の作成 | `gh issue create`、`POST repos/<owner>/<repo>/issues` |
 | 自分が作った issue の編集 (題、本文、assignee、ラベル、milestone、type) | `gh issue edit <n>`、`PATCH .../issues/<n>`、`.../issues/<n>/labels` |
+| 自分が作った PR に種類 (`bug` `documentation` `enhancement` `investigation` `refactor`) と `area: *` のラベルを足す | `gh pr edit <n> --add-label <ラベル>`、`POST .../issues/<n>/labels` (どちらも、ほかの変更を混ぜない) |
 | 自分が起こした PR の検査の再実行 | `POST .../actions/runs/<id>/rerun-failed-jobs`、`.../rerun` (フィールドは付けない) |
 
-issue の close・reopen・delete・transfer は ask になる。PR の番号へのラベルは、issue のパスで書いても ask になる。
+issue の close・reopen・delete・transfer は ask になる。
+PR では、ほかのラベル (リリースのバージョンを決める `tagpr:*`、判定を表す `risk:*` など) を足す操作と、ラベルを外す操作も ask になる。
 
 `gh api` での再実行が通るのは、event が `pull_request` の run と CodeQL の run だけになる。次の run は ask になる。
 
@@ -129,6 +136,7 @@ issue の close・reopen・delete・transfer は ask になる。PR の番号へ
 | 題・本文 | `PATCH .../pulls/<n>` に `title` / `body` だけ | 自分の PR なら通る |
 | assignee | `POST` / `DELETE .../issues/<n>/assignees` | 自分の PR / issue なら通る |
 | `claude-review` の付け外し | `POST .../issues/<n>/labels`、`DELETE .../issues/<n>/labels/claude-review` | 自分の PR なら通る |
+| 種類と `area: *` のラベルの追加 | `POST .../issues/<n>/labels` | 自分が所有するリポジトリの、自分の PR なら通る |
 | Draft の解除 | `POST .../pulls/<n>/ccr/ready_for_review` (クラウドのセッション専用) | `gh pr ready` と同じ条件で通る。外れたら ask |
 | マージ | `PUT .../pulls/<n>/merge` | ask |
 | close、reopen、base、ほかのラベル、Draft へ戻す | `PATCH .../pulls/<n>`、`.../labels`、`.../ccr/convert_to_draft` | ask |
