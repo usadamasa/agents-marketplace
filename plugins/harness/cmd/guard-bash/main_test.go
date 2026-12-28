@@ -285,10 +285,10 @@ func TestRunWithGHPRWritesOptIn(t *testing.T) {
 			wantContains: []string{`"permissionDecision":"ask"`},
 		},
 		{
-			// cd の後ろはどのリポジトリで動くか分からない。自分の PR 5 が
+			// 行き先が字面で決まらない cd の後ろは、どのリポジトリで動くか分からない。自分の PR 5 が
 			// あっても、別リポジトリの PR 5 かもしれないので照会しない。
-			name:         "cd を挟んだ後ろは照会せず ask",
-			command:      "cd /other-repo && gh pr edit 5 --body changed",
+			name:         "行き先の決まらない cd の後ろは照会せず ask",
+			command:      "cd ../other-repo && gh pr edit 5 --body changed",
 			wantContains: []string{`"permissionDecision":"ask"`},
 		},
 		{

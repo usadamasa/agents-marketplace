@@ -94,6 +94,27 @@ func TestRunLooksUpRepoAfterLeadingCd(t *testing.T) {
 	}
 }
 
+// gh の対象を書かない形も、cwd ではなく移った先のリポジトリの所有者で決める。
+func TestRunLooksUpGHRepoAfterLeadingCd(t *testing.T) {
+	t.Cleanup(ghauthor.SetForTest(ghauthor.Stub{Self: "octocat"}))
+	mine, others := t.TempDir(), t.TempDir()
+	initRepo(t, mine, map[string]string{"origin": "https://github.com/octocat/r.git"})
+	initRepo(t, others, map[string]string{"origin": projectRemote})
+
+	tests := []struct{ name, cwd, dir, want string }{
+		{"自分のリポジトリへ移る", others, mine, "pass"},
+		{"他人のリポジトリへ移る", mine, others, "ask"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			command := "cd " + tc.dir + " && gh issue create -t t -b b"
+			if got, _ := decide(t, tc.cwd, command); got != tc.want {
+				t.Errorf("%s = %s, want %s", command, got, tc.want)
+			}
+		})
+	}
+}
+
 // useExcluded は sandbox.excludedCommands に git と gh がある settings を読ませる。
 func useExcluded(t *testing.T) {
 	t.Helper()
