@@ -134,8 +134,9 @@ gh run list --commit <sha> --json databaseId,workflowName,status,conclusion,crea
      この sha と同じになる。`headRefOid` がこの sha と違えば、実行せずに止めて報告する (push の直後は手順 5 の
      「CI を待つ」のとおり取り直す)。確かめた後に PR の head が変わっていれば、GitHub がマージを拒む。
    - `--auto` を使わない行では、CI が通るのを Draft のまま待ってから実行する。
-   - Draft の間は CI の job を飛ばすリポジトリ (workflow に `draft` の条件か `ready_for_review` のトリガーがある) では、
+   - Draft の間は CI の job を飛ばすリポジトリ (CI の workflow の job に `github.event.pull_request.draft` を見る `if:` がある) では、
      Draft のまま待っても CI の結果を得られない。1 回にまとめず、`gh pr ready` の後に CI が通るのを待ってからマージする。
+     `ready_for_review` のトリガーがあるだけの workflow (auto-merge-low など) は CI の job を飛ばさないので、1 回にまとめる。
    - `--auto` のマージが `is in clean status (enablePullRequestAutoMerge)` で失敗したら、`state` が `OPEN` のままなのを確かめ、
      同じ `gh pr merge` を同じ `<sha>` で 1 回だけ実行し直す。解除の直後は gh の読む状態が遅れることがあり、
      すぐマージできる PR に auto-merge を付けようとして拒まれる。
