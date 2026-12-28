@@ -5,7 +5,7 @@ version: 'v0.0.3'
 workflows:
     '.github/workflows/claude-review.yml':
         - 'actions/checkout@v7.0.1'
-        - 'usadamasa/gh-manage@v2026.1227.2'
+        - 'usadamasa/gh-manage@v2026.1228.2'
     '.github/workflows/dependabot-auto-merge.yaml':
         - 'dependabot/fetch-metadata@v3.1.0'
     '.github/workflows/validate.yml':
@@ -13,7 +13,7 @@ workflows:
         - 'actions/setup-go@v7.1.0'
         - 'actions/setup-node@v7.2.0'
         - 'dorny/paths-filter@v4.0.3'
-        - 'usadamasa/gh-manage@v2026.1227.2'
+        - 'usadamasa/gh-manage@v2026.1228.2'
 dependencies:
     'actions/checkout@v7.0.1':
         ref: 'v7.0.1'
@@ -30,9 +30,9 @@ dependencies:
         commit: 'sha1-8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
         owner_id: 44036562
         repo_id: 189476904
-    'anthropics/claude-code-action@v1.0.296':
-        ref: 'v1.0.296'
-        commit: 'sha1-d305b0f28abc435c6c13fb5a49abec683fbfc74f'
+    'anthropics/claude-code-action@v1.0.298':
+        ref: 'v1.0.298'
+        commit: 'sha1-bbf0250c9672175517039bce8e01e0ec1dfc7b23'
         owner_id: 76263028
         repo_id: 986421638
         uses:
@@ -67,13 +67,13 @@ dependencies:
         commit: 'sha1-0c5077e51419868618aeaa5fe8019c62421857d6'
         owner_id: 108928776
         repo_id: 512644635
-    'usadamasa/gh-manage@v2026.1227.2':
-        ref: 'v2026.1227.2'
-        commit: 'sha1-eacb22b46e01763254bac96b0b40290f21691fae'
+    'usadamasa/gh-manage@v2026.1228.2':
+        ref: 'v2026.1228.2'
+        commit: 'sha1-c82920b8601b3c745d91c541d32eb911123308e3'
         owner_id: 513226
         repo_id: 1390013800
         uses:
-            - 'anthropics/claude-code-action@v1.0.296'
+            - 'anthropics/claude-code-action@v1.0.298'
             - 'determinatesystems/nix-installer-action@v23'
             - 'nicknovitski/nix-develop@v1.2.1'
             - 'nix-community/cache-nix-action@v7.0.2'
