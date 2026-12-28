@@ -51,6 +51,9 @@ allowed_home_directories:
   - workspace
 ```
 
+- Bash で見るのは、走査 (`find` `du` `tree` `ls -R`) の対象と、中身を読むコマンド (`cat` `head` `rg` `jq` など。
+  一覧は `cmd/guard-home-dir/readscan.go` の `readCommands`) の引数と、入力のリダイレクト元。
+  `cd` した先からの相対パス、変数に入れたパス、`cp` やスクリプト言語を経た読み取りは見ない
 - 値はホームからの相対パス。cwd と `~/.claude` は書かなくても許す
 - 次の値が 1 つでもあると、YAML 全体を読めないものとして扱う: `/` か `~` で始まる値・`..` を含む値・空の値・
   ホームそのものを指す値 (`.`)。`allowed_home_directories` が無いとき、知らないキー、一覧でない値も同じ

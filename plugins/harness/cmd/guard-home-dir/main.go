@@ -116,7 +116,7 @@ func extractToolPaths(input hookInput, home string) []string {
 		if !ok || command == "" {
 			return nil
 		}
-		return extractScanTargets(command, home)
+		return append(extractScanTargets(command, home), extractReadTargets(command, home)...)
 	default:
 		return nil
 	}
