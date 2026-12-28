@@ -54,7 +54,7 @@ opt-in が成立していても、対象ごとに判定が分かれる。
 | 他人が作った PR / issue | deny (opt-in では覆せない) |
 | 作成者を特定できない・照会に失敗 | ask |
 | 別のリポジトリ (`-R` / URL / `GH_REPO`) | ask |
-| リリース PR (ラベル `tagpr`)、ラベルを取れなかった PR | ask |
+| リリース PR (ラベル `tagpr`)、ラベルを取れなかった PR | ask (リリース PR のマージだけは opt-in と関係なく通る) |
 | `gh pr merge --admin` | ask |
 | `--attach` を伴う `gh pr` / `gh issue` の `comment` / `create` / `edit` | ask |
 | `gh pr close --delete-branch` | ask |
