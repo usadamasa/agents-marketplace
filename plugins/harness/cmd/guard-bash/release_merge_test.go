@@ -32,6 +32,8 @@ func TestRunReleasePRMergeWithoutOptIn(t *testing.T) {
 	add("78", "someone-else", false, []string{"tagpr"}, head)
 	add("501", "app/dependabot", true, nil, "dependabot/go_modules/x")
 	unknown["pr 9"], unknown["rest-pr 9"] = true, true
+	const url = "pr https://github.com/octocat/r/pull/8"
+	authors[url], bots[url], labels[url], heads[url] = "app/tagpr-bot", true, []string{"tagpr"}, head
 	t.Cleanup(ghauthor.SetForTest(ghauthor.Stub{
 		Self: "octocat", Authors: authors, Bots: bots, Labels: labels, Heads: heads, LabelsUnknown: unknown,
 	}))
@@ -69,9 +71,13 @@ func TestRunReleasePRMergeWithoutOptIn(t *testing.T) {
 		{"番号をフラグの後ろに置く", "gh pr merge --merge 8 -R octocat/r", "ask"},
 		{"番号を書かない", "gh pr merge --merge -R octocat/r", "ask"},
 
-		{"ready", "gh pr ready 8 -R octocat/r", "ask"},
-		{"close", "gh pr close 8 -R octocat/r", "ask"},
-		{"ラベルを外す edit", "gh pr edit 8 --remove-label tagpr -R octocat/r", "ask"},
+		// 通すのはマージだけ。bot が作った PR へのほかの書き込みは、他人の PR として deny のまま。
+		{"bot のリリース PR の ready", "gh pr ready 8 -R octocat/r", "deny"},
+		{"bot のリリース PR の close", "gh pr close 8 -R octocat/r", "deny"},
+		{"bot のリリース PR のラベルを外す edit", "gh pr edit 8 --remove-label tagpr -R octocat/r", "deny"},
+		{"自分のリリース PR の ready", "gh pr ready 7 -R octocat/r", "ask"},
+		{"自分のリリース PR の close", "gh pr close 7 -R octocat/r", "ask"},
+		{"自分のリリース PR のラベルを外す edit", "gh pr edit 7 --remove-label tagpr -R octocat/r", "ask"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
