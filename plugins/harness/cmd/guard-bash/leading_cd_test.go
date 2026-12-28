@@ -192,19 +192,28 @@ func TestRunSkipsDestinationWhenShapeIsDenied(t *testing.T) {
 	})
 }
 
-// gh api のパスはリポジトリと番号を字面で持つので、&& でつないだ cd の後ろなら、
+// gh api のパスはリポジトリと番号を字面で持つので、&& か ; (改行) でつないだ cd の後ろなら、
 // 移る先を読めなくても作成者を照会して決める。cwd から対象を決める gh pr の形は ask のまま残す。
 func TestRunLooksUpRESTTargetAfterCd(t *testing.T) {
 	t.Cleanup(ghauthor.SetForTest(ghauthor.Stub{
 		Self:    "octocat",
-		Authors: map[string]string{"rest-pr 5": "octocat", "rest-pr 77": "someone-else", "pr 5": "octocat"},
+		Authors: map[string]string{"rest-pr 5": "octocat", "rest-pr 77": "someone-else", "pr 5": "octocat", "rest-issue 5": "octocat"},
 	}))
 	const edit = "gh api -X PATCH repos/octocat/r/pulls/5 -F body=@tmp/pr.md"
 	tests := []struct{ name, command, want string }{
 		{"絶対パスの cd", "cd /elsewhere && " + edit, "pass"},
 		{"相対パスの cd", "cd ../elsewhere && " + edit, "pass"},
 		{"issue の作成", "cd ../elsewhere && gh api repos/octocat/r/issues -f title=t", "pass"},
-		{"; でつなぐ", "cd ../elsewhere; " + edit, "ask"},
+		{"; でつなぐ", "cd ../elsewhere; " + edit, "pass"},
+		{"改行でつなぐ", "cd /elsewhere\n" + edit, "pass"},
+		{"; と && を混ぜる", "cd /elsewhere; git status --short && " + edit, "pass"},
+		{"; の後ろの assignee", `cd /elsewhere; gh api repos/octocat/r/issues/5/assignees -f "assignees[]=octocat" --jq .number`, "pass"},
+		{"; の後ろの番号だけの gh pr", "cd ../elsewhere; gh pr edit 5 --body b", "ask"},
+		{"; の後ろの他人の PR", "cd ../elsewhere; gh api -X PATCH repos/octocat/r/pulls/77 -f body=b", "deny"},
+		{"|| でつなぐ", "cd ../elsewhere || " + edit, "ask"},
+		{"; の後ろに || がある", "cd ../elsewhere; true || " + edit, "ask"},
+		{"& でつなぐ", "cd ../elsewhere & " + edit, "ask"},
+		{"; の後ろの GH_HOST の代入", "cd ../elsewhere; GH_HOST=ghe.example.com " + edit, "ask"},
 		{"他人の PR", "cd ../elsewhere && gh api -X PATCH repos/octocat/r/pulls/77 -f body=b", "deny"},
 		{"merge", "cd /elsewhere && gh api -X PUT repos/octocat/r/pulls/5/merge", "ask"},
 		{"GH_HOST の代入", "cd ../elsewhere && GH_HOST=ghe.example.com " + edit, "ask"},

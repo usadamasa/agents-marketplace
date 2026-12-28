@@ -57,6 +57,14 @@ func TestEvaluateGhAPIPRWrite(t *testing.T) {
 		{"assignee を足す", "gh api -X POST repos/o/r/issues/5/assignees -f 'assignees[]=octocat'", Pass, true},
 		{"assignee を外す", "gh api -X DELETE repos/o/r/issues/5/assignees -f 'assignees[]=octocat'", Pass, true},
 		{"他人の PR に assignee", "gh api repos/o/r/issues/77/assignees -f 'assignees[]=octocat'", Deny, false},
+		// 自分が所有するリポジトリでは、作成者を問わず自分を assignee に足せる
+		{"自分のリポジトリの bot の PR に自分を足す", "gh api repos/octocat/r/issues/501/assignees -f 'assignees[]=octocat'", Pass, true},
+		{"自分のリポジトリの他人の PR に自分を足す", "gh api -X POST repos/octocat/r/issues/77/assignees -f 'assignees[]=octocat'", Pass, true},
+		{"自分のリポジトリの照会できない PR に自分を足す", "gh api repos/octocat/r/issues/999/assignees -f 'assignees[]=Octocat' --jq .number", Pass, true},
+		{"自分のリポジトリの他人の PR に他人を足す", "gh api repos/octocat/r/issues/77/assignees -f 'assignees[]=someone-else'", Deny, false},
+		{"自分のリポジトリの他人の PR に自分と他人を足す", "gh api repos/octocat/r/issues/77/assignees -f 'assignees[]=octocat' -f 'assignees[]=someone-else'", Deny, false},
+		{"自分のリポジトリの他人の PR から自分を外す", "gh api -X DELETE repos/octocat/r/issues/77/assignees -f 'assignees[]=octocat'", Deny, false},
+		{"自分のリポジトリの照会できない PR に他人を足す", "gh api repos/octocat/r/issues/999/assignees -f 'assignees[]=someone-else'", Ask, false},
 
 		// gh pr edit --add-label | --remove-label
 		{"claude-review を付ける", "gh api -X POST repos/o/r/issues/5/labels -f 'labels[]=claude-review'", Pass, true},
