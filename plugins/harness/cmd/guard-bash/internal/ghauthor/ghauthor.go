@@ -173,6 +173,12 @@ func AuthoredByOther(args []string) bool {
 	return ok && !strings.EqualFold(author, self)
 }
 
+// IsSelf は login が自分のログイン名だと確定したときだけ true を返す。
+func IsSelf(login string) bool {
+	self, err := lookups.selfLogin()
+	return err == nil && strings.EqualFold(login, self)
+}
+
 // reviewCommentKind は PR の review comment を指す target.kind。repo は owner/repo、arg は comment の id。
 const reviewCommentKind = "review-comment"
 

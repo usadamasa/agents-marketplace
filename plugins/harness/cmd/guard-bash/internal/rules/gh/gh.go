@@ -442,6 +442,34 @@ func textOrAssigneeEdit(cl *argrule.Cmdline) bool {
 		fs.Changed("add-assignee") || fs.Changed("remove-assignee") || fs.Changed("add-sub-issue")
 }
 
+// selfAssignEdit は、対象 1 つに自分 (@me か自分の login) を assignee に足すだけの gh pr/issue edit か。
+func selfAssignEdit(cl *argrule.Cmdline) bool {
+	if cl.Args[0] != "gh" {
+		return false
+	}
+	fs, pos, ok := argrule.ParseStrict(cl.Args[1:], func(fs *pflag.FlagSet) {
+		fs.StringP("repo", "R", "", "")
+		fs.StringArray("add-assignee", nil, "")
+	})
+	if !ok || len(pos) != 3 || (pos[0] != "pr" && pos[0] != "issue") || pos[1] != "edit" {
+		return false
+	}
+	values, _ := fs.GetStringArray("add-assignee")
+	var logins []string
+	for _, v := range values {
+		for l := range strings.SplitSeq(v, ",") {
+			if l != "@me" {
+				logins = append(logins, l)
+			}
+		}
+	}
+	// @me だけなら login の照会は要らない。
+	if len(values) > 0 && len(logins) == 0 {
+		return ghauthor.TargetOwnedBySelf(cl.Args)
+	}
+	return selfAssign(logins, func() bool { return ghauthor.TargetOwnedBySelf(cl.Args) })
+}
+
 // allowLabels は gh pr edit で確認なしに付け外ししてよいラベル。
 // claude-review は CI の Claude による PR レビュー (claude-review.yml) を起こす。
 var allowLabels = []string{"claude-review"}
@@ -612,6 +640,7 @@ var Rules = &argrule.Group{
 			Cond: authoredBySelf,
 			Note: "自分が作成したもの",
 		},
+		argrule.Check{Desc: "gh pr | issue edit <target> --add-assignee @me | <自分の login> (自分が所有するリポジトリ。作成者を問わない)", Fn: selfAssignEdit},
 		// claude-review は付けると CI が PR をレビューし、書き終えると外すラベル。@copilot は
 		// Copilot にレビューを頼むレビュアー。peer のセッションが自分の PR のレビューを頼めるよう、
 		// 付け外しだけを確認なしで通す。

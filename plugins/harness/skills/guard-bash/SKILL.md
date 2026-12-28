@@ -75,7 +75,7 @@ opt-in なしで通す `gh pr ready` では、gh の側でも両方を見る。
 | `push.followTags` が true のリポジトリでの push | `--no-follow-tags` を付ける |
 
 `cd <絶対パス> &&` で照会が効くのは、全体を `&&` だけでつなぎ、パスに変数・`..`・glob を書かない形に限る。
-パスを読めない `cd` でも、`&&` でつないだ `gh api repos/<owner>/<repo>/...` は、対象が字面で決まるので照会する。
+パスを読めない `cd` でも、`&&` か `;` で順につないだ `gh api repos/<owner>/<repo>/...` は、対象が字面で決まるので照会する。
 strict sandbox の環境では、cwd の外への `cd` を `git` / `gh` の前に置くと、照合が外れて deny になる
 (harness:sandbox-troubleshooting skill)。そこで通るのは、cwd 自身への `cd` だけになる。
 
@@ -118,6 +118,7 @@ deny の行と `--attach` の行は、opt-in が成立していても判定が�
 | issue の作成 | `gh issue create`、`POST repos/<owner>/<repo>/issues` |
 | 自分が作った issue の編集 (題、本文、assignee、ラベル、milestone、type) | `gh issue edit <n>`、`PATCH .../issues/<n>`、`.../issues/<n>/labels` |
 | 自分が作った PR に種類 (`bug` `documentation` `enhancement` `investigation` `refactor`) と `area: *` のラベルを足す | `gh pr edit <n> --add-label <ラベル>`、`POST .../issues/<n>/labels` (どちらも、ほかの変更を混ぜない) |
+| 自分を assignee に足す (PR / issue の作成者を問わない) | `gh pr edit <n> --add-assignee @me`、`POST .../issues/<n>/assignees` (どちらも、ほかの変更を混ぜない) |
 | 自分が起こした PR の検査の再実行 | `POST .../actions/runs/<id>/rerun-failed-jobs`、`.../rerun` (フィールドは付けない) |
 
 issue の close・reopen・delete・transfer は ask になる。
@@ -142,7 +143,7 @@ PR では、ほかのラベル (リリースのバージョンを決める `tagp
 | PR の作成 | `POST repos/<owner>/<repo>/pulls` | 通る |
 | コメント | `POST .../issues/<n>/comments` | 通る |
 | 題・本文 | `PATCH .../pulls/<n>` に `title` / `body` だけ | 自分の PR なら通る |
-| assignee | `POST` / `DELETE .../issues/<n>/assignees` | 自分の PR / issue なら通る |
+| assignee | `POST` / `DELETE .../issues/<n>/assignees` | 自分の PR / issue なら通る。自分が所有するリポジトリで自分だけを足す `POST` は、作成者を問わず通る |
 | `claude-review` の付け外し | `POST .../issues/<n>/labels`、`DELETE .../issues/<n>/labels/claude-review` | 自分の PR なら通る |
 | 種類と `area: *` のラベルの追加 | `POST .../issues/<n>/labels` | 自分が所有するリポジトリの、自分の PR なら通る |
 | Draft の解除 | `POST .../pulls/<n>/ccr/ready_for_review` (クラウドのセッション専用) | `gh pr ready` と同じ条件で通る。外れたら ask |

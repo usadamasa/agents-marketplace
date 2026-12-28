@@ -134,7 +134,7 @@ func evaluate(input *hookInput) *bashguard.Verdict {
 	workdir := resolveWorkdir(input.Cwd)
 	shape := sandboxexcluded.Check(file, workdir)
 	if shape == nil {
-		input.dirs.andChain = bashguard.IsAndChain(file)
+		input.dirs.sequence = bashguard.IsSequence(file)
 		if dir, ok := bashguard.LeadingCd(file); ok {
 			workdir, input.dirs.leadingCd = dir, true
 		}
@@ -226,21 +226,22 @@ func noteAssign(name string) {
 type dirPolicy struct {
 	// leadingCd は、先頭の cd の行き先を照会の実行位置に使っているか。
 	leadingCd bool
-	// andChain は、全体が && でつないだ 1 文か。
-	andChain bool
+	// sequence は、全体が && と ; だけで順につないだコマンドか。
+	sequence bool
 }
 
 // noteDirChange は i 番目のコマンドがディレクトリを変えるときに、後ろのコマンドの照会を絞る。
 //
 // どのリポジトリで動くか分からないまま cwd のリポジトリへ問い合わせると、同じ番号の別の PR を
 // 見て「自分のもの」と誤判定しうる。行き先を使っている先頭の cd だけは絞らない。
-// && でつないだ形では、リポジトリと番号を字面で持つ gh api の対象だけを照会に残す。
+// && と ; で順につないだ形では、リポジトリと番号を字面で持つ gh api の対象だけを照会に残す
+// (cd が失敗しても対象は変わらない)。
 func (p dirPolicy) noteDirChange(i int, args []string) {
 	if !bashguard.ChangesDir(args) || (i == 0 && p.leadingCd) {
 		return
 	}
 	rules.DisableGitLookup()
-	if p.andChain {
+	if p.sequence {
 		ghauthor.ForgetWorkdir()
 	} else {
 		ghauthor.DisableLookup()
