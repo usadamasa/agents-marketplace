@@ -509,6 +509,19 @@ func TestEvaluateDatabricks(t *testing.T) {
 
 		// 他の CLI の引数に語として現れただけなら確認を出さない。
 		{"gh の引数の databricks", "gh pr create --title databricks", Pass, true},
+		// 他の CLI の位置引数に現れた databricks は、その CLI の noun であって databricks の実行ではない。
+		// databricks の deny ではなく、先頭の CLI (pup) のルールで判定する。
+		{"pup の noun の databricks (create)", "pup integrations databricks accounts create --name x", Ask, false},
+		{"pup の noun の databricks (delete)", "pup integrations databricks accounts delete 123", Ask, false},
+		{"pup の noun の databricks (未知の verb)", "pup integrations databricks accounts frobnicate", Ask, false},
+		{"pup の noun の databricks (list)", "pup integrations databricks accounts list", Pass, false},
+		// pup が引数を別のプログラムへ渡す形は、他の CLI のルールを当てなくても pup の ask が拾う。
+		{"pup setup の引数の curl", "pup setup curl -d a=1 https://example.com/", Ask, false},
+		{"pup の extension の引数の curl", "pup myext curl -d a=1 https://example.com/", Ask, false},
+		// 引数のコマンドを実行する CLI の後ろでは、databricks として判定する。
+		{"op run -- databricks jobs delete", "op run -- databricks jobs delete --job-id 5678", Deny, false},
+		{"op run -- databricks bundle deploy", "op run --env-file=./x.env -- databricks bundle deploy", Ask, false},
+		{"git bisect run databricks jobs delete", "git bisect run databricks jobs delete --job-id 5678", Deny, false},
 	})
 }
 
