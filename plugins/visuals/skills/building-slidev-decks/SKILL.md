@@ -18,6 +18,9 @@ deck ごとに 1 つのディレクトリを作り、`slides.md` と `package.js
 `package.json` の依存は `@slidev/cli`、使う theme (`@slidev/theme-default` ほか)、`playwright-chromium` の 3 つ。
 `playwright-chromium` は PNG と PDF の書き出しにだけ要る。
 
+依存は `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install` で入れる。この変数が無いと、`playwright-chromium` の postinstall が
+Chromium を取りにいき、ネットワークを絞った sandbox の中では `npm install` ごと落ちる。
+
 ## headmatter を書く
 
 `slides.md` の先頭の YAML に、次を置く。
