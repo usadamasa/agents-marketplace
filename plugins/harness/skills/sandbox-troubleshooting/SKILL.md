@@ -36,7 +36,7 @@ Bash は原則 sandbox (Seatbelt) 内で動き、`sandbox.excludedCommands` の�
 | OS 権限は正しいのに `permission denied` | 書き込み先が `sandbox.filesystem.allowWrite` に無い | パスの追加を提案する (ビルドキャッシュが典型) |
 | `brew uninstall` / `brew install` / `brew untap` が `Operation not permitted` | `/opt/homebrew` への書き込みが `allowWrite` に無い | パスは足さない (ツール全体へ任意の書き込み権限を与えることになる)。ユーザーに `! brew uninstall ...` で実行してもらう。読み取り (`brew uses` `brew info` `brew autoremove --dry-run`) は sandbox 内で動く |
 | `allowWrite` の範囲内なのに `Operation not permitted` | 組込み deny。`allowWrite` では上書きできない | 「Appendix: 組込み deny」 |
-| ソケットは `ls` で見えるのに接続だけ失敗、`open` が `Code=-600`、bind が `PermissionError`、GUI が表示前に落ちる、`sips` が `Error 13` | sandbox が経路ごと遮断している | 「塞がれている経路」 |
+| ソケットは `ls` で見えるのに接続だけ失敗、`open` が `Code=-600`、bind が `PermissionError`、GUI が表示前に落ちる、headless Chromium が起動の直後に落ちる、`sips` が `Error 13` | sandbox が経路ごと遮断している | 「塞がれている経路」 |
 | リポジトリのツールが `command not found` | sandbox ではなく、Bash の環境から direnv の env が外れた | PATH を解決する skill に従う |
 | `PreToolUse:<ツール名> hook error:` の後に deny の理由の文が続く | guard hook (sandbox とは別の層) | 理由の文に従う |
 | `EnterWorktree` の後か `isolation: "worktree"` の subagent で、git を含むコマンドが `a worktree-isolated session's git operations must target its own worktree` (subagent では `session's` が `agent's` になる) で拒否される | Claude Code 本体の worktree 隔離 (sandbox・guard とは別の層)。git と同じコマンドに、`$HOME` 以外の変数展開か、`eval` `complete` だけの引数 (grep のパターンでも) がある | git の引数は字面どおりに書き、変数展開や `eval` `complete` だけの引数を含む文は git と別の Bash 呼び出しに分ける。パスは `$TMPDIR` でなく cwd 相対の `./tmp` で書く |
@@ -110,6 +110,7 @@ read-only の git は deny しない。
 | listen socket の bind | ローカル HTTP サーバの起動が `PermissionError` | 立てない。同上 |
 | Playwright MCP の `file:` URL | scheme を拒否される | Claude 自身が描画を見る必要があるときだけ、chrome-devtools MCP の `navigate_page` に `file://` の絶対パスを渡して `take_screenshot` を撮る。初回が白紙なら撮り直す |
 | WindowServer への Mach IPC | GUI が表示前に落ちる (gpui なら `NoSupportedDeviceFound`) | ウィンドウを開くコマンドを excluded に置き、素の形で実行する |
+| Mach の bootstrap への service の登録 (headless Chromium。Playwright や Puppeteer が起動するもの) | 起動の直後に `bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer.<pid>: Permission denied (1100)` で落ちる。`node <スクリプト>` の素の 1 文でも、`npx` 経由でも同じ | HTML を画像や動画にする作業は、ブラウザを使わない描画に替える (SVG を組み立てて resvg などで画像にする形は sandbox の中で動く)。Claude 自身が描画を見るだけなら、上の行の chrome-devtools MCP を使う。`node` や `npx` は excluded にしない (任意のスクリプトが sandbox の外で動くことになる) |
 | 起動中の GUI アプリ本体への Mach/XPC lookup (アプリ同梱の CLI) | `Connection Invalid error for service com.apple.hiservices-xpcservice`、または出力ゼロのハング。`sandbox_violations` は出ないので原因が見えない | excluded に置いて bare name で実行する。絶対パス形は試さない (返らなくなったプロセスは sandbox 内からは `ps` が `Operation not permitted`、`pgrep` が `sysmond service not found` で見えず、残ったかどうかも確かめられない) |
 | Unix domain socket への `connect(2)` | ソケットは `ls` で見えるのに `connection refused` / `permission denied` (パスワードマネージャ、`docker.sock`、`gpg-agent`、`ssh-agent`) | CLI を excluded に置く。登録済みなら形の問題。例外は端末多重化ツールの socket (下の節) |
 | `/var/folders` への書き込み | 引数なしの `mktemp` が落ちる。`sips` は `TMPDIR` を見ないので必ず `Error 13` で落ちる | `mktemp -d "${TMPDIR:-/tmp}/x.XXXXXX"`。`sips` は excluded に置き、素の 1 文で実行する |
