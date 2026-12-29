@@ -105,16 +105,12 @@ func containsDotDot(d string) bool {
 	return slices.Contains(strings.Split(d, "/"), "..")
 }
 
-// writesConfig は、ファイルを書くツールが YAML の置き場 (YAML のあるディレクトリ) へ書くかを返す。
+// writesConfig は、書き込み先 (Write・Edit・NotebookEdit の対象と、Bash のファイル操作の宛先) が
+// YAML の置き場 (YAML のあるディレクトリ) に入るかを返す。
 // YAML がその置き場を許していても止める。Claude Code が自分で許可を広げられないようにするため。
 // paths は symlink を解決したパス。YAML が symlink なら、リンクのあるディレクトリとリンク先の
 // ディレクトリの両方を置き場とみなす。
-func writesConfig(toolName string, paths []string, cfgPath string) bool {
-	switch toolName {
-	case "Write", "Edit", "NotebookEdit":
-	default:
-		return false
-	}
+func writesConfig(paths []string, cfgPath string) bool {
 	dirs := []string{
 		filepath.Dir(cfgPath),
 		realpathOrClean(filepath.Dir(cfgPath)),

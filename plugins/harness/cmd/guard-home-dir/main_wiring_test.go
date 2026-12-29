@@ -61,6 +61,34 @@ func TestRun(t *testing.T) {
 			wantReason: home,
 		},
 		{
+			name:       "Bash: 許していないホーム配下への cp は deny",
+			in:         hookJSON(t, "Bash", map[string]any{"command": "cp ./a.txt " + home + "/.ssh/authorized_keys"}),
+			wantReason: home + "/.ssh/authorized_keys",
+		},
+		{
+			name:       "Bash: 許していないホーム配下へのリダイレクトは deny",
+			in:         hookJSON(t, "Bash", map[string]any{"command": "echo a >> " + home + "/.zshrc"}),
+			wantReason: home + "/.zshrc",
+		},
+		{
+			name: "Bash: YAML で許した置き場への cp は通過",
+			in:   hookJSON(t, "Bash", map[string]any{"command": "cp ./a.txt " + home + "/src/a.txt"}),
+		},
+		{
+			name:       "Bash: YAML 自体への cp は deny",
+			in:         hookJSON(t, "Bash", map[string]any{"command": "cp ./new.yaml " + configPath}),
+			wantReason: "書き換えられません",
+		},
+		{
+			name:       "Bash: YAML 自体へのリダイレクトは deny",
+			in:         hookJSON(t, "Bash", map[string]any{"command": "echo '  - .ssh' >> " + configPath}),
+			wantReason: "書き換えられません",
+		},
+		{
+			name: "Bash: YAML を読むだけの cp は、YAML の書き換えとして止めない",
+			in:   hookJSON(t, "Bash", map[string]any{"command": "cp " + configPath + " ./tmp/guard.yaml"}),
+		},
+		{
 			name:       "Write: YAML 自体への書き込みは deny",
 			in:         hookJSON(t, "Write", map[string]any{"file_path": configPath}),
 			wantReason: configPath,

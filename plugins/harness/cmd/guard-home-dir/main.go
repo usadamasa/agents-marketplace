@@ -37,7 +37,7 @@ type hookOutput struct {
 func main() {
 	// --help フラグ対応 (実行可能性チェック用)
 	if len(os.Args) > 1 && (os.Args[1] == "--help" || os.Args[1] == "-h") {
-		fmt.Fprintf(os.Stderr, "使い方: guard-home-dir < JSON\nPreToolUse フック: ホームディレクトリ走査を防止する\n")
+		fmt.Fprintf(os.Stderr, "使い方: guard-home-dir < JSON\nPreToolUse フック: ホーム配下の許していない置き場へのアクセス (ファイルのツールと、Bash の走査・読み取り・書き込み) を止める\n")
 		os.Exit(0)
 	}
 
@@ -76,7 +76,7 @@ func run(r io.Reader, w io.Writer, home string, getenv func(string) string) erro
 		}
 	}
 
-	paths := extractToolPaths(input, home)
+	paths, writes := extractToolPaths(input, home)
 	if len(paths) == 0 {
 		return nil
 	}
@@ -85,7 +85,7 @@ func run(r io.Reader, w io.Writer, home string, getenv func(string) string) erro
 
 	// 許可パスチェック
 	cfg := loadConfig(home, getenv)
-	if writesConfig(input.ToolName, resolvedPaths, cfg.path) {
+	if writesConfig(resolvePaths(writes, cwd), cfg.path) {
 		return writeDeny(w, configWriteReason(cfg.path))
 	}
 	deniedPath := checkPaths(resolvedPaths, home, cwd, cfg.dirs)
@@ -96,29 +96,32 @@ func run(r io.Reader, w io.Writer, home string, getenv func(string) string) erro
 }
 
 // extractToolPaths はツール名に応じてチェック対象パスを抽出する。
+// paths は置き場の判定に渡すパスの全部で、writes はそのうちの書き込み先。
 // パスがない場合は nil を返す (→ 通過)。
-func extractToolPaths(input hookInput, home string) []string {
+func extractToolPaths(input hookInput, home string) (paths []string, writes []string) {
 	switch input.ToolName {
-	case "Read", "Edit", "Write", "NotebookEdit":
-		p := extractFilePath(input.ToolName, input.ToolInput)
-		if p != "" {
-			return []string{p}
-		}
-		return nil
-	case "Glob", "Grep":
+	case "Read", "Glob", "Grep":
 		p := extractFilePath(input.ToolName, input.ToolInput)
 		if p == "" {
-			return nil
+			return nil, nil
 		}
-		return []string{p}
+		return []string{p}, nil
+	case "Edit", "Write", "NotebookEdit":
+		p := extractFilePath(input.ToolName, input.ToolInput)
+		if p == "" {
+			return nil, nil
+		}
+		return []string{p}, []string{p}
 	case "Bash":
 		command, ok := input.ToolInput["command"].(string)
 		if !ok || command == "" {
-			return nil
+			return nil, nil
 		}
-		return append(extractScanTargets(command, home), extractReadTargets(command, home)...)
+		paths = append(extractScanTargets(command, home), extractReadTargets(command, home)...)
+		opPaths, opWrites := extractFileOpTargets(command, home)
+		return append(paths, opPaths...), opWrites
 	default:
-		return nil
+		return nil, nil
 	}
 }
 
