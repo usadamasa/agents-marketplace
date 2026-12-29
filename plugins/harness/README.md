@@ -56,9 +56,17 @@ allowed_home_directories:
   - workspace
 ```
 
-- Bash で見るのは、走査 (`find` `du` `tree` `ls -R`) の対象と、中身を読むコマンド (`cat` `head` `rg` `jq` など。
-  一覧は `cmd/guard-home-dir/readscan.go` の `readCommands`) の引数と、入力のリダイレクト元。
-  `cd` した先からの相対パス、変数に入れたパス、`cp` やスクリプト言語を経た読み取りは見ない
+- Bash で見るのは次の 3 つ。`bash -c`・`eval`・`timeout` などのラッパーの中も読む
+  - 走査 (`find` `du` `tree` `ls -R`) の対象
+  - 中身を読むコマンド (`cat` `head` `rg` `jq` など。一覧は `cmd/guard-home-dir/readscan.go` の `readCommands`) の引数と、
+    入力のリダイレクト元
+  - ファイルを書く・消す・移すコマンド (`cp` `mv` `ln` `install` `rsync` `touch` `mkdir` `rm` `chmod` `tee` `dd` など。
+    一覧は `cmd/guard-home-dir/writescan.go` の `fileOpCommands`) の引数と、出力のリダイレクト先。
+    `cp` の持ち出し元のように、読むだけの引数も置き場の判定に渡す
+- Bash で見ないのは、一覧 (`ls -l`) と実行、`cd` した先からの相対パス、変数に入れたパス、
+  スクリプト言語 (`python3 -c` など) や `xargs` を経た読み書き、上の一覧に無いコマンド (`tar` `curl -o` `git` など)。
+  字面の判定では塞げないので、塞ぐなら sandbox の `denyRead` と `allowWrite` で受ける
+- guard-bash が Bash からの書き込み先として許す `~/tmp/` も、この YAML に `tmp` が無ければ deny になる
 - 値はホームからの相対パス。cwd と `~/.claude` は書かなくても許す
 - 次の値が 1 つでもあると、YAML 全体を読めないものとして扱う: `/` か `~` で始まる値・`..` を含む値・空の値・
   ホームそのものを指す値 (`.`)。`allowed_home_directories` が無いとき、知らないキー、一覧でない値も同じ
@@ -66,7 +74,8 @@ allowed_home_directories:
   `# yaml-language-server: $schema=https://raw.githubusercontent.com/usadamasa/agents-marketplace/main/plugins/harness/schemas/guard-home-dir.schema.json`
   を書くと、対応するエディタが書いた時点で検査する
 - YAML が無い・読めないときは、cwd と `~/.claude` だけを許す。deny の文言が YAML の置き場と書き方を示す
-- YAML はユーザーが手で編集する。YAML のあるディレクトリへの Write・Edit・NotebookEdit は、YAML の中身によらず deny する
+- YAML はユーザーが手で編集する。YAML のあるディレクトリへの Write・Edit・NotebookEdit と、
+  Bash のファイル操作 (上の書く・消す・移すコマンドの宛先と、出力のリダイレクト先) は、YAML の中身によらず deny する
 
 ### sandbox
 

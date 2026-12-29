@@ -218,8 +218,16 @@ func TestWritesConfig(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := writesConfig(tt.tool, []string{tt.path}, cfgPath); got != tt.want {
-				t.Errorf("writesConfig(%q, %q) = %v, want %v", tt.tool, tt.path, got, tt.want)
+			key := "file_path"
+			switch tt.tool {
+			case "NotebookEdit":
+				key = "notebook_path"
+			case "Grep":
+				key = "path"
+			}
+			_, writes := extractToolPaths(hookInput{ToolName: tt.tool, ToolInput: map[string]any{key: tt.path}}, "/home/tester")
+			if got := writesConfig(writes, cfgPath); got != tt.want {
+				t.Errorf("%s %q: writesConfig(%q) = %v, want %v", tt.tool, tt.path, writes, got, tt.want)
 			}
 		})
 	}
@@ -260,7 +268,7 @@ func TestWritesConfig_Symlinked(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := writesConfig("Write", []string{tt.path}, link); got != tt.want {
+			if got := writesConfig([]string{tt.path}, link); got != tt.want {
 				t.Errorf("writesConfig(%q) = %v, want %v", tt.path, got, tt.want)
 			}
 		})
