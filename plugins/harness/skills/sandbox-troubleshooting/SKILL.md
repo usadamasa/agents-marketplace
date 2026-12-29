@@ -41,7 +41,7 @@ Bash は原則 sandbox (Seatbelt) 内で動き、`sandbox.excludedCommands` の�
 | `PreToolUse:<ツール名> hook error:` の後に deny の理由の文が続く | guard hook (sandbox とは別の層) | 理由の文に従う |
 | `EnterWorktree` の後か `isolation: "worktree"` の subagent で、git を含むコマンドが `a worktree-isolated session's git operations must target its own worktree` (subagent では `session's` が `agent's` になる) で拒否される | Claude Code 本体の worktree 隔離 (sandbox・guard とは別の層)。git と同じコマンドに、`$HOME` 以外の変数展開か、`eval` `complete` だけの引数 (grep のパターンでも) がある | git の引数は字面どおりに書き、変数展開や `eval` `complete` だけの引数を含む文は git と別の Bash 呼び出しに分ける。パスは `$TMPDIR` でなく cwd 相対の `./tmp` で書く |
 | `EnterWorktree` の後、`hash -r` が git を含まないのに `runs a string through hash` と同じ文で拒否される | 同じ worktree 隔離。`hash` は git が無くても拒否される | 書き方を変えても通らない。zsh のコマンドハッシュを消す代わりに、`which -a` で PATH を引き直して確かめる |
-| ホーム配下のディレクトリで、Read などのツールと、Bash の走査 (`find` `du` `tree` `ls -R`) と読み取り (`cat` `head` `rg` `jq` など) が deny される | guard-home-dir hook (sandbox とは別の層)。許すのは cwd と `~/.claude` と、guard-home-dir.yaml に書いたディレクトリだけ | 対象のディレクトリを guard-home-dir.yaml に足すよう、ユーザーに頼む (場所と書き方は deny の文言にある)。足さないなら、中身は読まず `ls -l` で一覧とサイズだけを見る |
+| ホーム配下のディレクトリで、Read などのツールと、Bash の走査 (`find` `du` `tree` `ls -R`)・読み取り (`cat` `head` `rg` `jq` など)・書き込み (`cp` `mv` `mkdir` `rm` など と `>`) が deny される | guard-home-dir hook (sandbox とは別の層)。許すのは cwd と `~/.claude` と、guard-home-dir.yaml に書いたディレクトリだけ | 対象のディレクトリを guard-home-dir.yaml に足すよう、ユーザーに頼む (場所と書き方は deny の文言にある)。足さないなら、中身は読まず `ls -l` で一覧とサイズだけを見る |
 
 sandbox 起因の失敗は再現性がある。リトライで通ったなら、実行し直した形がたまたま照合に一致しただけで原因は残っている。
 
