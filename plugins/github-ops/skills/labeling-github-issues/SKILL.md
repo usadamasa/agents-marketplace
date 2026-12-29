@@ -1,7 +1,7 @@
 ---
 name: labeling-github-issues
 description: >-
-  自分の GitHub リポジトリで issue と PR にラベル (種類、機能の area、優先度、epic) を付ける・付け直すとき、
+  自分の GitHub リポジトリで issue と PR にラベル (種類、機能の area、優先度、epic、保守の担当) を付ける・付け直すとき、
   リポジトリにラベル運用を新しく入れるとき、release note の分類がおかしいときに使う。
   起票先の判断は github-ops:filing-issues の担当。
 ---
@@ -16,6 +16,7 @@ issue と PR を次の軸のラベルで分け、PR のラベルから release n
 | 機能 | `area: <機能>` | 1 つ以上。廃止した機能の issue には付けない |
 | 優先度 | `priority: high` `priority: medium` `priority: low` | 利用者が付ける |
 | epic | `epic` | sub-issue を束ねる親 issue に付ける |
+| 担当 | `ktlo` | 保守 (keep the lights on) へ回す issue に付ける |
 
 ラベルを作る経路は「ラベル運用を入れる」の手順 2 で決め、付ける判断と PR への写し方をこの skill が持つ。
 
@@ -63,7 +64,28 @@ repo 固有の area の表から選ぶ。複数の機能に掛かる issue に�
 - 廃止した機能の issue が open で残っていたら、area を付けずに close の候補として利用者に知らせる
 - 今ある機能で当たる行が無いときは、近い area を付けて、area を足すかを利用者に確かめる
 
-### 4. ラベルを付ける
+### 4. 保守へ回すかを決める
+
+`ktlo` は種類・area と別の軸で、付いた issue は保守の担当が受け持つ。種類と area を付けた上で、次に当たる issue へ足す。
+
+| 当てる issue | 例 |
+| ---- | ---- |
+| 壊れた所の修理 | 直し方に方針の判断が要らない bug |
+| 追従 | 外部ツール・依存・端末の更新に合わせる |
+| 片付け | lint の整備、文書の追記、構成の整理 |
+
+- 新しい機能や仕組みを足す issue、方針の決定が要る issue、計測と検討の issue には付けない
+- 進行中の作業の続きにあたる issue は、その作業の担当に残して付けない
+- 迷う issue は付けず、理由を添えて利用者に確かめる
+- `gh label list` に `ktlo` が無い repo では付けない (作る経路は「ラベル運用を入れる」の手順 2)
+
+保守の担当は、受け持つ issue をラベルで拾う。
+
+```sh
+gh issue list --label ktlo
+```
+
+### 5. ラベルを付ける
 
 issue ごとではなく、ラベルごとに番号をまとめて付ける。実行するコマンドがラベルの数で済む。
 
@@ -71,7 +93,7 @@ issue ごとではなく、ラベルごとに番号をまとめて付ける。�
 gh issue edit 392 393 395 --add-label "area: statusline"
 ```
 
-### 5. epic を組む
+### 6. epic を組む
 
 親とする issue に `epic` を付け、子を sub-issue でつなぐ。
 
@@ -83,7 +105,7 @@ gh issue edit 88 --add-sub-issue 90,91
 親の issue を新しく起票するのは、利用者が指示したときだけにする。close した epic に open の子が残っているときは、
 付け替え先の候補を添えて利用者に知らせる。
 
-### 6. 確かめる
+### 7. 確かめる
 
 手順 1 のコマンドをもう一度実行する。close の候補として知らせたものを除き、open の issue が出ないことを見る。
 
@@ -91,7 +113,7 @@ gh issue edit 88 --add-sub-issue 90,91
 
 PR の本文に、閉じる issue を `Closes #N` で 1 行ずつ書く。
 PR のラベル同期の workflow (「ラベル運用を入れる」の手順 5) が入っている repo では、
-PR の open・edit・push のたびに issue の種類と area が PR へ足される。epic と priority は写らない。
+PR の open・edit・push のたびに issue の種類と area が PR へ足される。epic・priority・`ktlo` は写らない。
 
 issue を閉じない PR は、作るときに種類と area を付ける。
 
@@ -135,7 +157,7 @@ area の表は「area」と「含むもの」の列で作り、案を利用者�
 
 どちらの経路でも、ラベルの置き分けと見た目は次のようにそろえる。
 
-- 種類・優先度・`epic` と `duplicate` `wontfix` は全 repo で共通にする。宣言的に管理するなら、共通の設定に置いて全 repo へ配る
+- 種類・優先度・`epic`・`ktlo` と `duplicate` `wontfix` は全 repo で共通にする。宣言的に管理するなら、共通の設定に置いて全 repo へ配る
 - repo ごとに置くのは `area:` のラベルと、ツールが付けるラベル (`dependencies` `tagpr` など)
 - `area:` の色は揃え、description は area の表の「含むもの」を 1 句にする
 
@@ -203,6 +225,9 @@ repo の `AGENTS.md` (無ければ `CLAUDE.md` か `.claude/CLAUDE.md` のある
 ## APPENDIX: なぜこの運用にするか
 
 優先度はいつ着手するかの判断で、題と本文からは決まらないので利用者に残す。
+
+保守へ回す issue を種類や area で表すと、1 つの issue に種類が 2 つ付くか、機能の検索から外れる。
+担当は別の軸のラベルにして、種類と area をそのまま残す。
 
 release note の category は PR のラベルで決まり、issue のラベルは見ない。PR ごとに手で付けると漏れるので、
 closing issue から写す。
