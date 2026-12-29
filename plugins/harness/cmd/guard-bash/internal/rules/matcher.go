@@ -162,6 +162,18 @@ func withHint(reason string, r argrule.Rule) string {
 	return reason
 }
 
+// ownArgsOnly は、引数に別の CLI の名前が現れても、その CLI を手元で実行しない CLI。
+// 引数の中の CLI 名から後ろを、その CLI の引数として読まない。
+//
+//   - docker: 引数に現れる CLI はコンテナの中で動く。
+//   - pup: `pup integrations databricks accounts create` の databricks は pup の noun で、databricks の
+//     引数と読むと pup の ask より先に databricks の deny が当たる。引数を別のプログラムへ渡す形
+//     (`pup setup`、extension) は read の形に当たらないので、pup の ask が拾う。
+//
+// ここに足すのは、引数のコマンドを実行する形 (`op run -- <cmd>`、`git bisect run <cmd>`) を持たないと
+// 確かめた CLI だけにする。足すと、その CLI を先頭にした argv では他の CLI のルールが効かなくなる。
+var ownArgsOnly = []string{"docker", "pup"}
+
 // selectGroups は評価対象の group を宣言順で返す。
 //
 // ゲートは「コマンド名がガード対象の CLI か、引数のコマンドを実行するラッパー
@@ -170,6 +182,8 @@ func withHint(reason string, r argrule.Rule) string {
 //
 // ゲートを通れば、argv に tool 名がトークンとして現れた group を全て評価する。
 // `op run -- gcloud auth login` や `xargs curl -d ...` のようにラップされた形でも内側の CLI を拾うため。
+//
+// 先頭が引数のコマンドを手元で実行しない CLI (ownArgsOnly) なら、その CLI の group だけを評価する。
 func selectGroups(args []string) []*argrule.Group {
 	head := args[0]
 	if !bashguard.IsExecWrapper(head) && !slices.ContainsFunc(all, func(g *argrule.Group) bool { return g.Tool == head }) {
@@ -177,8 +191,7 @@ func selectGroups(args []string) []*argrule.Group {
 	}
 	var out []*argrule.Group
 	for _, g := range all {
-		// docker の引数に現れる CLI はコンテナの中で動く。
-		if head == "docker" && g.Tool != head {
+		if slices.Contains(ownArgsOnly, head) && g.Tool != head {
 			continue
 		}
 		if slices.Contains(args, g.Tool) {
