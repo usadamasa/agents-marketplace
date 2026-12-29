@@ -6,13 +6,7 @@ cleanshot-capture は SessionStart hook が `${CLAUDE_PLUGIN_DATA}/bin/cleanshot
 plugin の版の GitHub Release (タグは `visuals-<版>`) からビルド済みのバイナリを取り、plugin と一緒に配る
 `release-binaries.sha256` と sha256 が合えば使う。使えないときは手元の Go でビルドする (Go が要る)。
 撮影には macOS と CleanShot X が要る。
-HTML のドキュメントを書く writing-html-documents skill は、visual-explainer plugin の kit と描画を使う。
-使うなら、visual-explainer を [nicobailon/visual-explainer](https://github.com/nicobailon/visual-explainer) の marketplace から入れる。
-
-```sh
-claude plugin marketplace add nicobailon/visual-explainer
-claude plugin install visual-explainer@visual-explainer-marketplace
-```
+スライドを作る building-slidev-decks skill は Slidev を使う。Node.js が要り、PNG と PDF の書き出しには Chromium が要る。
 
 marketplace を[リポジトリの README の「使い方」](../../README.md#使い方)のとおりに登録してから、次のコマンドで install する。
 
