@@ -5,8 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"mvdan.cc/sh/v3/syntax"
 )
 
 func TestGitConfig(t *testing.T) {
@@ -42,11 +40,24 @@ func TestGitConfig(t *testing.T) {
 		{name: "chain 後方の書き込み", cmd: `git status && git config --global user.email "evil@x"`, deny: true},
 		{name: "; の後ろの書き込み", cmd: `echo hi ; git config user.name "foo"`, deny: true},
 		{name: "|| の後ろの書き込み", cmd: "true || git config --unset foo", deny: true},
+
+		// 実行されるコマンドで判定する。関数へ引数で渡す形も、ラッパーで包む形も、素の形と同じになる。
+		{name: "関数経由の読み取り", cmd: `g() { git "$@"; }; g config --get user.name`},
+		{name: "ラッパー越しの読み取り", cmd: "xargs git config --get user.name"},
+		{name: "ラッパーの引数に git の名前があるだけ", cmd: "find . -name git -type d"},
+		{name: "関数経由の書き込み", cmd: `g() { git "$@"; }; g config user.name x`, deny: true},
+		{name: "関数の位置引数への書き込み", cmd: `g() { git config "$1" "$2"; }; g user.name x`, deny: true},
+		{name: "xargs 越しの書き込み", cmd: "xargs git config user.name x", deny: true},
+		{name: "timeout 越しの書き込み", cmd: "timeout 5 git config --global core.editor vim", deny: true},
+		{name: "env 越しの書き込み", cmd: "env LC_ALL=C git config user.name x", deny: true},
+		{name: "find -exec 越しの書き込み", cmd: `find . -name git -exec git config user.name x \;`, deny: true},
+		{name: "bash -c の中の書き込み", cmd: "bash -c 'git config user.name x'", deny: true},
+		{name: "ラッパー越しの関数経由の書き込み", cmd: `g() { git "$@"; }; timeout 5 bash -c 'true'; g config --add foo bar`, deny: true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assertVerdict(t, evalCalls(t, tt.cmd, gitConfig), tt.deny)
+			assertVerdict(t, PerCommand(parseForTest(t, tt.cmd), t.TempDir()), tt.deny)
 		})
 	}
 }
@@ -64,14 +75,17 @@ func TestGitCommitMain(t *testing.T) {
 		{name: "main", branch: "main", cmd: `git commit -m "fix"`, deny: true},
 		{name: "master", branch: "master", cmd: `git commit -m "fix"`, deny: true},
 		{name: "chain 後方の commit", branch: "main", cmd: `git add -A && git commit -m "fix"`, deny: true},
+
+		{name: "feature ブランチでの関数経由", branch: "feature-x", cmd: `g() { git "$@"; }; g commit -m fix`},
+		{name: "feature ブランチでのラッパー越し", branch: "feature-x", cmd: "xargs git commit -m fix"},
+		{name: "main での関数経由", branch: "main", cmd: `g() { git "$@"; }; g commit -m fix`, deny: true},
+		{name: "main でのラッパー越し", branch: "main", cmd: "xargs git commit -m fix", deny: true},
+		{name: "main での bash -c の中", branch: "main", cmd: "bash -c 'git commit -m fix'", deny: true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			dir := initRepo(t, tt.branch)
-			assertVerdict(t, evalCalls(t, tt.cmd, func(c *syntax.CallExpr) *Verdict {
-				return gitCommitMain(c, dir)
-			}), tt.deny)
+			assertVerdict(t, PerCommand(parseForTest(t, tt.cmd), initRepo(t, tt.branch)), tt.deny)
 		})
 	}
 }
@@ -141,6 +155,10 @@ func TestWorktreeBranch(t *testing.T) {
 		{name: "gh stack init", cmd: "gh stack init demo/step-1", inTree: "ask"},
 		{name: "gh stack up", cmd: "gh stack up", inTree: "ask"},
 		{name: "gh stack switch", cmd: "gh stack switch", inTree: "ask"},
+
+		{name: "関数経由の git switch -c", cmd: `g() { git "$@"; }; g switch -c feature-xxx`, inTree: "deny"},
+		{name: "ラッパー越しの git checkout -b", cmd: "timeout 5 git checkout -b feature-xxx", inTree: "deny"},
+		{name: "ラッパー越しの gh stack up", cmd: "timeout 5 gh stack up", inTree: "ask"},
 	}
 
 	main, linked := initRepoWithWorktree(t)

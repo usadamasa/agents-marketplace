@@ -39,16 +39,24 @@ func callBypass(head string, args []string) *bashguard.Verdict {
 	if strings.Contains(head, aquaRootMarker) {
 		return bashguard.Deny(aquaShimReason, strings.Trim(head, `"'`))
 	}
-	if len(args) < 2 || args[1] != "exec" {
-		return nil
-	}
-	switch args[0] {
-	case "direnv":
+	// ラッパーで包む形 (`xargs direnv exec . task test`) も、包まれたコマンドで判定する。
+	if runsExec(args, "direnv") {
 		return bashguard.Deny(direnvExecReason)
-	case "aqua":
+	}
+	if runsExec(args, "aqua") {
 		return bashguard.Deny(aquaExecReason)
 	}
 	return nil
+}
+
+// runsExec は args が `<tool> exec` を直接かラッパー越しに実行する形か。
+func runsExec(args []string, tool string) bool {
+	for _, rest := range bashguard.ToolInvocations(args, tool) {
+		if len(rest) > 0 && rest[0] == "exec" {
+			return true
+		}
+	}
+	return false
 }
 
 // assignBypass は代入 1 つが aqua の解決を曲げる形か。value は字面 (展開は未評価)。

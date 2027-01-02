@@ -23,7 +23,7 @@ SKILL.md の「excludedCommands の照合」の 5 条件を、形ごとに確か
 | 引数の中のコマンド置換 | `--body "$(cat <<'EOF' ...)"` / `--jq "$(printf ...)"` | ❌ |
 | クォート内のバッククォート・`$(` | `-H 'X: $(x)'` / `--body "... \`x\` ..."` | ❌ (シングルクォート内でも、`\` でエスケープしても外れる) |
 | 変数の前置き | `GH_PAGER=cat gh api ...` / `A=$HOME gh api ...` | ❌ |
-| ラッパー越し | `env A=1 gh ...` / `direnv exec . task lint` / `bash -c 'gh ...'` / `eval 'gh ...'` | ❌ (先頭トークンが別のコマンドになる) |
+| ラッパー越し | `env A=1 gh ...` / `timeout 30 gh ...` / `xargs gh ...` / `direnv exec . task lint` / `bash -c 'gh ...'` / `eval 'gh ...'` | ❌ (先頭トークンが別のコマンドになる) |
 | パスの形のパターンを同じ字面で呼ぶ | パターン `/abs/x.sh *` に `/abs/x.sh a` / 引数なしの `/abs/x.sh` | ✅ (末尾の ` *` は引数なしにも当たる) |
 | パスの形のパターンをクォートして呼ぶ | パターン `/abs/x.sh *` に `"/abs/x.sh" a` | ❌ |
 | パターン側に変数や `~` を書く | パターン `${HOME}/x.sh *` / `$HOME/x.sh *` / `~/x.sh *` に `/Users/<name>/x.sh a` | ❌ (展開されない。`~/x.sh *` は呼ぶ側も `~/x.sh` と書いたときだけ当たる) |

@@ -16,6 +16,7 @@ package bashguard
 // 判定に引っかかるのは heredoc の出力がファイルへ向いているときだけ。
 
 import (
+	"path"
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
@@ -69,11 +70,30 @@ func redirectTarget(src string, r *syntax.Redirect) string {
 }
 
 // callWriteTarget は簡単コマンドが書き込みを起こす形なら、その説明を返す。
+//
+// ラッパーで包む形 (`xargs sed -i ...`) は、包まれた書き込みのコマンドから後ろを同じ規則で読む。
 func callWriteTarget(src string, call *syntax.CallExpr) string {
-	name := CommandName(call)
+	args := CallArgs(call)
+	if len(args) == 0 {
+		return ""
+	}
+	if desc := writeTarget(src, args[0], call.Args); desc != "" {
+		return desc
+	}
+	for _, i := range wrappedStarts(args) {
+		if desc := writeTarget(src, path.Base(args[i]), call.Args[i:]); desc != "" {
+			return desc
+		}
+	}
+	return ""
+}
+
+// writeTarget は words が書き込みを起こすコマンドなら、その説明を返す。
+// name はコマンド名 (basename)、words[0] はコマンドの語。
+func writeTarget(src, name string, words []*syntax.Word) string {
 	switch name {
 	case "tee":
-		for _, arg := range call.Args[1:] {
+		for _, arg := range words[1:] {
 			text := WordText(src, arg)
 			if strings.HasPrefix(text, "-") {
 				continue
@@ -83,11 +103,11 @@ func callWriteTarget(src string, call *syntax.CallExpr) string {
 			}
 		}
 	case "sed", "perl", "ruby":
-		if !inPlaceFlag(src, call) {
+		if !inPlaceFlag(src, words) {
 			return ""
 		}
 		// 一時ディレクトリを対象にした in-place 編集は通す
-		for _, arg := range call.Args[1:] {
+		for _, arg := range words[1:] {
 			if isExemptPath(WordText(src, arg)) {
 				return ""
 			}
@@ -100,8 +120,8 @@ func callWriteTarget(src string, call *syntax.CallExpr) string {
 // inPlaceFlag は in-place 編集のフラグが付いているか。
 // 短いフラグは結合形を取る (sed -i.bak / perl -pi)。i を持つ短いフラグは
 // sed / perl / ruby のいずれでも in-place しか無いので、含むかどうかだけを見る。
-func inPlaceFlag(src string, call *syntax.CallExpr) bool {
-	for _, arg := range call.Args[1:] {
+func inPlaceFlag(src string, words []*syntax.Word) bool {
+	for _, arg := range words[1:] {
 		text := WordText(src, arg)
 		if text == "--in-place" {
 			return true

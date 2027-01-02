@@ -32,20 +32,23 @@ func call(head string, args []string) *bashguard.Verdict {
 	if strings.Contains(head, storeMarker) {
 		return bashguard.Deny(storeReason, strings.Trim(head, `"'`))
 	}
-	if args[0] != "nix" {
-		return nil
+	// ラッパーで包む形 (`xargs nix develop -c task lint`) も、包まれたコマンドで判定する。
+	for _, rest := range bashguard.ToolInvocations(args, "nix") {
+		if v := wrap(rest); v != nil {
+			return v
+		}
 	}
-	return wrap(args)
+	return nil
 }
 
-// wrap は `nix develop -c <cmd>`、`nix shell … -c <cmd>`、`nix run …` を deny する。
+// wrap は `nix develop -c <cmd>`、`nix shell … -c <cmd>`、`nix run …` を deny する。args は nix の後ろの語。
 // `nix develop -c true` だけは通す。cold の store を温めるための形で、包む仕事が無い
 // (PATH を解決する skill の、nix の評価のキャッシュの節)。
 func wrap(args []string) *bashguard.Verdict {
-	if len(args) < 2 {
+	if len(args) == 0 {
 		return nil
 	}
-	sub := args[1]
+	sub := args[0]
 	switch sub {
 	case "run":
 		return bashguard.Deny(wrapReason, sub)
@@ -53,11 +56,11 @@ func wrap(args []string) *bashguard.Verdict {
 	default:
 		return nil
 	}
-	i := slices.IndexFunc(args[2:], func(a string) bool { return a == "-c" || a == "--command" })
+	i := slices.IndexFunc(args[1:], func(a string) bool { return a == "-c" || a == "--command" })
 	if i < 0 {
 		return nil
 	}
-	wrapped := args[2+i+1:]
+	wrapped := args[1+i+1:]
 	if sub == "develop" && len(wrapped) == 1 && wrapped[0] == "true" {
 		return nil
 	}

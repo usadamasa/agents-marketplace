@@ -18,7 +18,22 @@ const hooksPathReason = "git の hook の置き場 (core.hooksPath) を差し替
 // HooksPath は core.hooksPath を差し替える形を deny する。--no-verify と同じく hook を飛ばせるため。
 //
 // 値が展開を含む形 (`-c core.hooksPath=$X`) も key は字面で決まるので、argv ではなく語の字面を見る。
+//
+// 関数へ引数で渡す形 (`g() { git "$@"; }; g -c core.hooksPath=x status`) は、key が呼び出しの側に
+// あって git の語の字面に現れない。こちらは引数を本体に当てはめた argv で見る。
 func HooksPath(src string, file *syntax.File) *bashguard.Verdict {
+	if v := hooksPathWords(src, file); v != nil {
+		return v
+	}
+	for _, args := range bashguard.CommandArgs(file) {
+		if rest, ok := bashguard.ToolArgs(args, "git"); ok && overridesHooksPath(rest) {
+			return bashguard.Deny(hooksPathReason)
+		}
+	}
+	return nil
+}
+
+func hooksPathWords(src string, file *syntax.File) *bashguard.Verdict {
 	return envwalk.Walk(src, file, envwalk.Visitor{
 		Assign: func(name, value string) *bashguard.Verdict {
 			value = strings.ToLower(strings.Trim(value, `"'`))

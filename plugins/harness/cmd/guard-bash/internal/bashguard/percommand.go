@@ -12,9 +12,14 @@ import (
 // cwd はコマンドが動き始めるディレクトリ。空ならプロセスの cwd で判定する。
 // chain の途中の cd は、以降のコマンドが動くリポジトリを変える。ネストしたクローンでは
 // cwd と実際に操作されるリポジトリが食い違うため、commit の判定には cd を追跡して渡す。
+//
+// 各 guard には、字面ではなく実行されるコマンドの argv を渡す。関数へ引数で渡す形
+// (`g() { git "$@"; }; g config user.name x`)、`bash -c STR` の中、ラッパーで包む形
+// (`xargs git config user.name x`) を、素の形と同じ判定にするため。
 func PerCommand(file *syntax.File, cwd string) *Verdict {
 	targetDir := cwd
 	scopes := cdScopeRanges(file)
+	resolver := newResolver(file)
 	var deny, ask *Verdict
 	WalkCallExprs(file, func(call *syntax.CallExpr) {
 		if deny != nil {
@@ -23,20 +28,23 @@ func PerCommand(file *syntax.File, cwd string) *Verdict {
 		if !inRanges(scopes, call.Pos().Offset()) {
 			targetDir = resolveCdTarget(call, targetDir)
 		}
-		for _, check := range []func(*syntax.CallExpr) *Verdict{
+		checks := []func([]string) *Verdict{
 			gitConfig,
-			func(c *syntax.CallExpr) *Verdict { return gitCommitMain(c, targetDir) },
-			func(c *syntax.CallExpr) *Verdict { return worktreeBranch(c, cwd) },
-		} {
-			v := check(call)
-			switch {
-			case v == nil:
-				continue
-			case v.Decision == "deny":
-				deny = v
-				return
-			case ask == nil:
-				ask = v
+			func(args []string) *Verdict { return gitCommitMain(args, targetDir) },
+			func(args []string) *Verdict { return worktreeBranch(args, cwd) },
+		}
+		for _, args := range resolver.resolve(call) {
+			for _, check := range checks {
+				v := check(args)
+				switch {
+				case v == nil:
+					continue
+				case v.Decision == "deny":
+					deny = v
+					return
+				case ask == nil:
+					ask = v
+				}
 			}
 		}
 	})

@@ -164,16 +164,21 @@ func firstStrict(node syntax.Node, depth int) string {
 		if hit != "" {
 			return
 		}
+		args := bashguard.CallArgs(call)
 		switch name := bashguard.CommandName(call); {
 		case name == "env", name == "direnv":
 			// ラッパー越しの git は verb を見ずに strict とする (read-only でも素で実行すれば済む)。
 			if wrapped := wrappedName(name, call); isExcluded(wrapped) && !sandboxTolerant[wrapped] {
 				hit = wrapped
 			}
-		case isExcluded(name) && !worksInSandbox(name, call):
-			hit = name
+		case isExcluded(name):
+			if !worksInSandbox(name, args) {
+				hit = name
+			}
+		case wrappedStrict(args) != "":
+			hit = wrappedStrict(args)
 		case depth < bashguard.MaxNest:
-			if script, ok := bashguard.NestedScript(bashguard.CallArgs(call)); ok {
+			if script, ok := bashguard.NestedScript(args); ok {
 				if f, err := bashguard.Parse(script); err == nil {
 					hit = firstStrict(f, depth+1)
 				}
@@ -181,6 +186,17 @@ func firstStrict(node syntax.Node, depth int) string {
 		}
 	})
 	return hit
+}
+
+// wrappedStrict は、ラッパー (`xargs` `timeout` `find -exec` など) が包むコマンドが、sandbox 内では成立しない
+// excludedCommands 対象ならその名前を返す。先頭トークンがラッパーになるので、中のコマンドは sandbox 内で動く。
+// パイプの下流で read-only の git を回す形 (`git ls-files | xargs git blame`) は通す。
+func wrappedStrict(args []string) string {
+	wrapped := bashguard.WrappedCommand(args)
+	if len(wrapped) == 0 || !isExcluded(wrapped[0]) || worksInSandbox(wrapped[0], wrapped) {
+		return ""
+	}
+	return wrapped[0]
 }
 
 // gitGlobalOptBreak は、値を取るグローバルオプションを前置した書き込み系の git を deny する。
@@ -193,7 +209,7 @@ func gitGlobalOptBreak(node syntax.Node) *bashguard.Verdict {
 	}
 	var verdict *bashguard.Verdict
 	bashguard.WalkCallExprs(node, func(call *syntax.CallExpr) {
-		if verdict != nil || bashguard.CommandName(call) != "git" || gitReadOnly(call) {
+		if verdict != nil || bashguard.CommandName(call) != "git" || gitReadOnly(bashguard.CallArgs(call)) {
 			return
 		}
 		if opt := gitValueGlobalOpt(call); opt != "" {
@@ -222,19 +238,19 @@ func gitValueGlobalOpt(call *syntax.CallExpr) string {
 	return ""
 }
 
-// worksInSandbox は sandbox 内で動いても困らない呼び出しか。
-func worksInSandbox(name string, call *syntax.CallExpr) bool {
+// worksInSandbox は sandbox 内で動いても困らない呼び出しか。args は name を先頭にした argv。
+func worksInSandbox(name string, args []string) bool {
 	if name == "uv" {
 		return !usesRegistryKeyring()
 	}
-	return sandboxTolerant[name] || (name == "git" && gitReadOnly(call))
+	return sandboxTolerant[name] || (name == "git" && gitReadOnly(args))
 }
 
 // gitReadOnly は作業ツリーにも remote にも書かない git の呼び出しか。
 // verb だけでは決まらないもの (branch / tag / worktree / stash / remote / symbolic-ref) は引数まで見る。
 // 迷う形は false (strict) に倒す。
-func gitReadOnly(call *syntax.CallExpr) bool {
-	verb, rest := gitVerb(call)
+func gitReadOnly(args []string) bool {
+	verb, rest := gitVerb(args)
 	if gitReadOnlyVerbs[verb] {
 		return true
 	}
@@ -283,8 +299,8 @@ func gitSymbolicRefReads(rest []string) bool {
 }
 
 // gitVerb はグローバルオプションを読み飛ばして、git の verb とそれ以降の引数を返す。
-func gitVerb(call *syntax.CallExpr) (string, []string) {
-	args := bashguard.CallArgs(call)
+// args は git を先頭にした argv。
+func gitVerb(args []string) (string, []string) {
 	for i := 1; i < len(args); i++ {
 		switch {
 		case gitGlobalOptsWithValue[args[i]]:

@@ -27,6 +27,12 @@ func TestRunConfigOverrides(t *testing.T) {
 		{"ラッパーの後ろ", "timeout 5 git -c core.hooksPath=/dev/null status", "deny"},
 		{"bash -c の中", "bash -c 'git -c core.hooksPath=/dev/null status'", "deny"},
 		{"ラッパーの後ろの bash -c の中", "timeout 5 bash -c 'git -c core.hooksPath=/dev/null status'", "deny"},
+		// この表のコマンドは hook の入力の JSON へそのまま埋めるので、二重引用符を書かない。
+		{"関数の引数で渡す -c", `g() { git $@; }; g -c core.hooksPath=/dev/null status`, "deny"},
+		{"関数の引数で渡す config の書き込み", `g() { git $@; }; g config core.hooksPath /dev/null`, "deny"},
+		{"関数の位置引数で渡す key", `g() { git -c $1 status; }; g core.hooksPath=/dev/null`, "deny"},
+		{"関数の引数で渡す config の読み取り", `g() { git $@; }; g config --get core.hooksPath`, ""},
+		{"関数の引数で渡す別のキー", `g() { git $@; }; g -c core.editor=true status`, ""},
 		{"GIT_CONFIG_KEY_<n>", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git status", "deny"},
 		{"env の GIT_CONFIG_KEY_<n>", "env GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hookspath GIT_CONFIG_VALUE_0=x git status", "deny"},
 		{"GIT_CONFIG_PARAMETERS", "GIT_CONFIG_PARAMETERS=core.hooksPath=x git status", "deny"},

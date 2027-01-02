@@ -27,10 +27,13 @@ func TestCheck(t *testing.T) {
 		{name: "aqua と無関係な変数の前置きは対象外", cmd: "GOFLAGS=-mod=mod go build ./..."},
 		{name: "ログレベルの前置きは解決を曲げないので通す", cmd: "AQUA_LOG_LEVEL=debug shellcheck --version"},
 		{name: "aqua と無関係な export は通す", cmd: "export FOO=bar"},
+		{name: "ラッパー越しの direnv status は通す", cmd: "timeout 5 direnv status"},
 
 		{name: "direnv exec で task を包む", cmd: "direnv exec . task test", want: "direnv exec"},
 		{name: "direnv exec でスクリプトを包む", cmd: "direnv exec /x/y scripts/run-shellcheck-all.sh", want: "direnv exec"},
 		{name: "bash -c の中の direnv exec", cmd: "bash -c 'direnv exec . task lint'", want: "direnv exec"},
+		{name: "xargs 越しの direnv exec", cmd: "xargs direnv exec . task test", want: "direnv exec"},
+		{name: "timeout 越しの aqua exec", cmd: "timeout 60 aqua exec -- task lint", want: "aqua exec"},
 		{name: "aqua exec でツールを包む", cmd: "aqua exec -- golangci-lint run --timeout=5m ./cmd/... ./internal/...", want: "aqua exec"},
 		{name: "aqua exec で task を包む", cmd: "aqua exec -- task lint", want: "aqua exec"},
 		{name: "chain の後方の aqua exec", cmd: "aqua exec -- goimports -l cmd internal; aqua exec -- gosec -quiet -exclude-dir tmp ./...", want: "aqua exec"},
