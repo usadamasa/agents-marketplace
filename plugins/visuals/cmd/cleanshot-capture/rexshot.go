@@ -66,7 +66,8 @@ func captureRex(cmd *cobra.Command, target rexshot.Target, o commonOpts, scale i
 	if err != nil {
 		return err
 	}
-	if err := wd.write(dst, data); err != nil {
+	dst, err = wd.write(dst, data, autoNamed(o.out))
+	if err != nil {
 		return err
 	}
 	res := result{Path: dst, App: "rex", Window: strings.Join(sel, " ")}

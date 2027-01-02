@@ -1,9 +1,13 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 
 	"github.com/usadamasa/agents-marketplace/plugins/visuals/cmd/cleanshot-capture/internal/pathutil"
 )
@@ -37,17 +41,56 @@ func (d *workDir) Close() error {
 	return d.root.Close()
 }
 
-// write は data を dst へ書き出す。途中のディレクトリは作る。dst は ensureWithin が返したパス。
-func (d *workDir) write(dst string, data []byte) error {
+// autoNameStem は defaultFileName が付ける名前の、連番を除いた部分に当たる。
+var autoNameStem = regexp.MustCompile(`^(cleanshot-\d{8}-\d{6})(-\d+)?$`)
+
+// write は data を dst へ書き出し、書いたパスを返す。途中のディレクトリは作る。dst は ensureWithin が返したパス。
+//
+// autoNamed は、名前を利用者が指定せず resolveOutPath が付けたときに true にする。このときは無いときだけ作り、
+// 同じ名前が既にあれば次の連番で書く。名前を調べてから書くまでの間に別の撮影が同じ名前を選んでも、前の画像を上書きしない。
+// 利用者が名前を指定したときは、その名前へ上書きする。
+func (d *workDir) write(dst string, data []byte, autoNamed bool) (string, error) {
 	name, err := filepath.Rel(d.path, dst)
 	if err != nil {
-		return fmt.Errorf("出力先を作業ディレクトリからの相対にできません (%s): %w", dst, err)
+		return "", fmt.Errorf("出力先を作業ディレクトリからの相対にできません (%s): %w", dst, err)
 	}
 	if err := d.root.MkdirAll(filepath.Dir(name), 0o750); err != nil {
-		return fmt.Errorf("出力先ディレクトリを作れません: %w", err)
+		return "", fmt.Errorf("出力先ディレクトリを作れません: %w", err)
 	}
-	if err := d.root.WriteFile(name, data, 0o600); err != nil {
-		return fmt.Errorf("出力先へ書き込めません (%s): %w", dst, err)
+	if !autoNamed {
+		if err := d.root.WriteFile(name, data, 0o600); err != nil {
+			return "", fmt.Errorf("出力先へ書き込めません (%s): %w", dst, err)
+		}
+		return dst, nil
 	}
-	return nil
+
+	ext := filepath.Ext(name)
+	stem := strings.TrimSuffix(filepath.Base(name), ext)
+	if m := autoNameStem.FindStringSubmatch(stem); m != nil {
+		stem = m[1]
+	}
+	candidate := name
+	for i := 2; ; i++ {
+		err := d.writeNew(candidate, data)
+		if err == nil {
+			return filepath.Join(d.path, candidate), nil
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			return "", fmt.Errorf("出力先へ書き込めません (%s): %w", filepath.Join(d.path, candidate), err)
+		}
+		candidate = filepath.Join(filepath.Dir(name), fmt.Sprintf("%s-%d%s", stem, i, ext))
+	}
+}
+
+// writeNew は name が無いときだけ作って data を書く。既にあれば fs.ErrExist を返す。
+func (d *workDir) writeNew(name string, data []byte) error {
+	f, err := d.root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return f.Close()
 }

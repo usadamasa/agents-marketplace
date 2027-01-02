@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func mustMkdir(t *testing.T, path string) {
@@ -64,7 +65,7 @@ func TestWorkDirWrite(t *testing.T) {
 			if err != nil {
 				t.Fatalf("予期しないエラー: %v", err)
 			}
-			if err := wd.write(dst, []byte("image-bytes")); err != nil {
+			if _, err := wd.write(dst, []byte("image-bytes"), false); err != nil {
 				t.Fatalf("予期しないエラー: %v", err)
 			}
 			got, err := os.ReadFile(filepath.Join(cwd, tt.want))
@@ -75,6 +76,71 @@ func TestWorkDirWrite(t *testing.T) {
 				t.Errorf("内容 = %q, want image-bytes", got)
 			}
 		})
+	}
+}
+
+// 名前を調べてから書くまでの間に、別の撮影が同じ名前で書くことがある。
+// 自動で付けた名前なら、前の画像を残して次の連番で書く。
+func TestWorkDirWriteAutoNamedDoesNotOverwrite(t *testing.T) {
+	cwd := t.TempDir()
+	wd := openTestWorkDir(t, cwd)
+	now := time.Date(2026, 12, 29, 10, 20, 30, 0, time.UTC)
+	dst, err := wd.ensureWithin(resolveOutPath("", "tmp", "capture.png", now))
+	if err != nil {
+		t.Fatalf("予期しないエラー: %v", err)
+	}
+	first := filepath.Join(wd.path, "tmp", "cleanshot-20261229-102030.png")
+	if dst != first {
+		t.Fatalf("dst = %s, want %s", dst, first)
+	}
+
+	// 別の撮影が、同じ名前とその次の連番を先に書いた
+	mustMkdir(t, filepath.Dir(first))
+	taken := []string{first, filepath.Join(wd.path, "tmp", "cleanshot-20261229-102030-2.png")}
+	for _, p := range taken {
+		if err := os.WriteFile(p, []byte("other-capture"), 0o600); err != nil {
+			t.Fatalf("準備に失敗: %v", err)
+		}
+	}
+
+	got, err := wd.write(dst, []byte("image-bytes"), true)
+	if err != nil {
+		t.Fatalf("予期しないエラー: %v", err)
+	}
+	if want := filepath.Join(wd.path, "tmp", "cleanshot-20261229-102030-3.png"); got != want {
+		t.Errorf("書いたパス = %s, want %s", got, want)
+	}
+	if b, err := os.ReadFile(got); err != nil || string(b) != "image-bytes" {
+		t.Errorf("書いたファイルの内容 = %q (err: %v), want image-bytes", b, err)
+	}
+	for _, p := range taken {
+		if b, err := os.ReadFile(p); err != nil || string(b) != "other-capture" {
+			t.Errorf("%s の内容 = %q (err: %v), want other-capture のまま", p, b, err)
+		}
+	}
+}
+
+// 利用者が名前を指定したときは、既にあるファイルへ上書きする。
+func TestWorkDirWriteNamedOverwrites(t *testing.T) {
+	cwd := t.TempDir()
+	wd := openTestWorkDir(t, cwd)
+	if err := os.WriteFile(filepath.Join(cwd, "a.png"), []byte("old"), 0o600); err != nil {
+		t.Fatalf("準備に失敗: %v", err)
+	}
+	dst, err := wd.ensureWithin("a.png")
+	if err != nil {
+		t.Fatalf("予期しないエラー: %v", err)
+	}
+
+	got, err := wd.write(dst, []byte("image-bytes"), false)
+	if err != nil {
+		t.Fatalf("予期しないエラー: %v", err)
+	}
+	if got != dst {
+		t.Errorf("書いたパス = %s, want %s", got, dst)
+	}
+	if b, err := os.ReadFile(dst); err != nil || string(b) != "image-bytes" {
+		t.Errorf("内容 = %q (err: %v), want image-bytes", b, err)
 	}
 }
 
@@ -120,7 +186,7 @@ func TestWorkDirWriteStaysInsideAfterSwap(t *testing.T) {
 
 			tt.swap(t, cwd, outside)
 
-			if err := wd.write(dst, []byte("image-bytes")); err == nil {
+			if _, err := wd.write(dst, []byte("image-bytes"), false); err == nil {
 				t.Error("エラーを期待したが nil")
 			}
 			entries, err := os.ReadDir(outside)
@@ -148,7 +214,7 @@ func TestWorkDirWriteFollowsOpenedDirectory(t *testing.T) {
 	mustRename(t, cwd, moved)
 	mustSymlink(t, outside, cwd)
 
-	if err := wd.write(dst, []byte("image-bytes")); err != nil {
+	if _, err := wd.write(dst, []byte("image-bytes"), false); err != nil {
 		t.Fatalf("予期しないエラー: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(moved, "a.png")); err != nil {
