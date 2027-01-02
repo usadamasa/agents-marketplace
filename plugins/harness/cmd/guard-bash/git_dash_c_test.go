@@ -55,6 +55,57 @@ func TestRunLooksUpRepoOfSoleGitDashC(t *testing.T) {
 	}
 }
 
+// -C の先を照会しても、force の指定がある push と、main / master / remote の既定ブランチ宛ての push は ask のまま残す。
+func TestRunSoleGitDashCKeepsAskForForceAndBase(t *testing.T) {
+	plain := t.TempDir()
+	// base は既定ブランチを checkout したまま。work は feat/x を checkout している。
+	base, work := initPushRepo(t), initPushRepo(t)
+	gitRun(t, work, "checkout", "-q", "feat/x")
+	// upstream は、feat/x の push 先が設定で origin/main になっている。
+	upstream := initPushRepo(t)
+	gitRun(t, upstream, "checkout", "-q", "feat/x")
+	gitRun(t, upstream, "update-ref", "refs/remotes/origin/main", "HEAD")
+	gitRun(t, upstream, "config", "branch.feat/x.remote", "origin")
+	gitRun(t, upstream, "config", "branch.feat/x.merge", "refs/heads/main")
+	gitRun(t, upstream, "config", "push.default", "upstream")
+	// develop は、remote の既定ブランチが develop。
+	develop := initPushRepo(t)
+	gitRun(t, develop, "branch", "develop")
+	gitRun(t, develop, "update-ref", "refs/remotes/origin/develop", "HEAD")
+	gitRun(t, develop, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/develop")
+
+	tests := []struct{ name, repo, rest, want string }{
+		{"--force", work, "--force origin feat/x", "ask"},
+		{"-f", work, "-f origin feat/x", "ask"},
+		{"束ねた -f", work, "-uf origin feat/x", "ask"},
+		{"--force-with-lease", work, "--force-with-lease origin feat/x", "ask"},
+		{"--force の省略形", work, "--for origin feat/x", "ask"},
+		{"+ 付きの refspec", work, "origin +feat/x", "ask"},
+		{"main", work, "origin main", "ask"},
+		{"master", work, "origin master", "ask"},
+		{"dst が main", work, "origin feat/x:main", "ask"},
+		{"dst が refs/heads/main", work, "origin HEAD:refs/heads/main", "ask"},
+		{"既定ブランチの HEAD", base, "origin HEAD", "ask"},
+		{"既定ブランチで refspec なし", base, "origin", "ask"},
+		{"--all", work, "--all origin", "ask"},
+		{"push 先が設定で main", upstream, "", "ask"},
+		{"remote の既定ブランチ", develop, "origin develop", "ask"},
+
+		{"作業ブランチの HEAD", work, "-u origin HEAD", "pass"},
+		{"作業ブランチで refspec なし", work, "origin", "pass"},
+		{"dst が作業ブランチ", work, "origin HEAD:refs/heads/feat/x", "pass"},
+		{"既定でないブランチ", develop, "origin feat/x", "pass"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			command := strings.TrimSpace("git -C " + tc.repo + " push " + tc.rest)
+			if got, _ := decide(t, plain, command); got != tc.want {
+				t.Errorf("%s = %s, want %s", command, got, tc.want)
+			}
+		})
+	}
+}
+
 // strict sandbox の環境では、-C を前置した push は照合から外れて sandbox 内で動くので、照会できる先でも deny のまま残す。
 func TestRunSoleGitDashCUnderSandbox(t *testing.T) {
 	repo, plain := initPushRepo(t), t.TempDir()
