@@ -119,7 +119,7 @@ jobs:
             printf 'PACKAGES_EOF\n'
           } >>"$GITHUB_OUTPUT"
       - id: release-binaries
-        uses: usadamasa/gh-manage/actions/release-go-binaries@v2026.1228.19
+        uses: usadamasa/gh-manage/actions/release-go-binaries@v2027.0102.0
         with:
           upload: false
           working-directory: plugins/${{ matrix.plugin }}

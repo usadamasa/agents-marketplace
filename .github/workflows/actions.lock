@@ -4,7 +4,7 @@
 version: 'v0.0.3'
 workflows:
     '.github/workflows/auto-merge-low.yaml':
-        - 'usadamasa/gh-manage@v2026.1229.6'
+        - 'usadamasa/gh-manage@v2027.0102.0'
     '.github/workflows/claude-review.yml':
         - 'actions/checkout@v7.0.1'
         - 'usadamasa/gh-manage@v2027.0102.0'
@@ -12,13 +12,12 @@ workflows:
         - 'dependabot/fetch-metadata@v3.1.0'
     '.github/workflows/release.yaml':
         - 'actions/checkout@v7.0.1'
-        - 'usadamasa/gh-manage@v2026.1228.19'
+        - 'usadamasa/gh-manage@v2027.0102.0'
     '.github/workflows/validate.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-go@v7.1.0'
         - 'actions/setup-node@v7.2.0'
         - 'dorny/paths-filter@v4.0.3'
-        - 'usadamasa/gh-manage@v2026.1228.19'
         - 'usadamasa/gh-manage@v2027.0102.0'
 dependencies:
     'actions/checkout@v7.0.1':
@@ -78,25 +77,14 @@ dependencies:
         commit: 'sha1-0c5077e51419868618aeaa5fe8019c62421857d6'
         owner_id: 108928776
         repo_id: 512644635
-    'usadamasa/gh-manage@v2026.1228.19':
-        ref: 'v2026.1228.19'
-        commit: 'sha1-92c6e7d3d07f7dd6069b262071fe9b7279336928'
-        owner_id: 513226
-        repo_id: 1390013800
     'usadamasa/gh-manage@v2027.0102.0':
         ref: 'v2027.0102.0'
         commit: 'sha1-7a2704dcdc80e3bd766be86ecaa46245db79a5ad'
         owner_id: 513226
         repo_id: 1390013800
         uses:
+            - 'actions/create-github-app-token@v3.5.0'
             - 'anthropics/claude-code-action@v1.0.298'
             - 'determinatesystems/nix-installer-action@v23'
             - 'nicknovitski/nix-develop@v1.2.1'
             - 'nix-community/cache-nix-action@v7.0.2'
-    'usadamasa/gh-manage@v2026.1229.6':
-        ref: 'v2026.1229.6'
-        commit: 'sha1-ecaca1372a3667fffa38f19ad214823f1f8f4885'
-        owner_id: 513226
-        repo_id: 1390013800
-        uses:
-            - 'actions/create-github-app-token@v3.5.0'
