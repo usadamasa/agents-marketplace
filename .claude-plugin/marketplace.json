@@ -114,7 +114,7 @@
     {
       "name": "harness",
       "source": "./plugins/harness",
-      "description": "Skills and hooks for operating the Claude Code harness itself: writing skills, auditing token usage, PreToolUse guards for Bash and home-directory access, and sandbox troubleshooting",
+      "description": "Skills and hooks for operating the Claude Code harness itself: writing skills, auditing token usage, consolidating the memory hierarchy (dream), PreToolUse guards for Bash and home-directory access, and sandbox troubleshooting",
       "category": "productivity"
     },
     {

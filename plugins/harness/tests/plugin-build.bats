@@ -8,6 +8,7 @@ PLUGIN_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"
 ENTRY="$PLUGIN_ROOT/scripts/plugin-build.sh"
 ARTIFACTS=(
   analyze-tokens
+  dream
   guard-bash
   guard-home-dir
 )

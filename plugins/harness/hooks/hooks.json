@@ -1,5 +1,5 @@
 {
-  "description": "セッションの開始時に Go のバイナリを plugin の data ディレクトリへ建て (ソースが変わったときだけ)、PreToolUse で guard を当てる。guard の hook は失敗したら止める",
+  "description": "セッションの開始時に Go のバイナリを plugin の data ディレクトリへ建て (ソースが変わったときだけ)、PreToolUse で guard を当てる。guard の hook は失敗したら止める。Stop で dream の収集 (harvest) を裏で起こす",
   "hooks": {
     "SessionStart": [
       {
@@ -13,6 +13,22 @@
             "type": "command",
             "command": "CLAUDE_PLUGIN_DATA=\"${CLAUDE_PLUGIN_DATA}\" \"${CLAUDE_PLUGIN_ROOT}/scripts/build-guards.sh\" --if-stale",
             "timeout": 300
+          },
+          {
+            "type": "command",
+            "command": "CLAUDE_PLUGIN_DATA=\"${CLAUDE_PLUGIN_DATA}\" \"${CLAUDE_PLUGIN_ROOT}/scripts/build-dream.sh\" --if-stale",
+            "timeout": 300
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "CLAUDE_PLUGIN_DATA=\"${CLAUDE_PLUGIN_DATA}\" \"${CLAUDE_PLUGIN_ROOT}/hooks/dream-harvest.sh\"",
+            "timeout": 10
           }
         ]
       }

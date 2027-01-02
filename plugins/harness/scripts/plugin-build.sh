@@ -11,4 +11,5 @@ readonly SCRIPT_DIR
 rc=0
 "$SCRIPT_DIR/build-analyze-tokens.sh" || rc=1
 "$SCRIPT_DIR/build-guards.sh" || rc=1
+"$SCRIPT_DIR/build-dream.sh" || rc=1
 exit "$rc"
