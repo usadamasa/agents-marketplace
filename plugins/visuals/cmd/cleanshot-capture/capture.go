@@ -95,6 +95,11 @@ func resolveOutPath(out, dir, srcPath string, now time.Time) string {
 	}
 }
 
+// autoNamed は、出力のファイル名を resolveOutPath が付けるか (--out が空かディレクトリ)。
+func autoNamed(out string) bool {
+	return out == "" || isDirLike(out)
+}
+
 // isDirLike は out がディレクトリを指しているかを判定する。
 func isDirLike(out string) bool {
 	if out[len(out)-1] == filepath.Separator {
@@ -114,7 +119,8 @@ func defaultFileName(srcPath string, now time.Time) string {
 	return "cleanshot-" + now.Format("20060102-150405") + ext
 }
 
-// uniqueName は dir の中で衝突しない名前を返す。
+// uniqueName は dir の中で、今は使われていない名前を返す。
+// 調べてから書くまでの間に同じ名前ができることがあるので、書く側 (workDir.write) も無いときだけ作る。
 func uniqueName(dir, name string) string {
 	ext := filepath.Ext(name)
 	base := strings.TrimSuffix(name, ext)

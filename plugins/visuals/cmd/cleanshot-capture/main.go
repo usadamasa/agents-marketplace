@@ -175,7 +175,8 @@ func captureWindow(cmd *cobra.Command, target macwin.Window, o commonOpts) error
 	if err != nil {
 		return err
 	}
-	if err := wd.write(dst, data); err != nil {
+	dst, err = wd.write(dst, data, autoNamed(o.out))
+	if err != nil {
 		return err
 	}
 	// Source は CleanShot の履歴にある元ファイルを指す欄で、この経路では発生しない。
@@ -466,7 +467,8 @@ func captureAndCollect(cmd *cobra.Command, command string, params map[string]str
 	if err != nil {
 		return result{}, err
 	}
-	if err := wd.write(dst, data); err != nil {
+	dst, err = wd.write(dst, data, autoNamed(o.out))
+	if err != nil {
 		return result{}, err
 	}
 	return result{
