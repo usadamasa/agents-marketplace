@@ -12,4 +12,4 @@ require (
 	mvdan.cc/sh/v3 v3.14.0
 )
 
-require golang.org/x/text v0.14.0 // indirect
+require golang.org/x/text v0.45.0 // indirect
