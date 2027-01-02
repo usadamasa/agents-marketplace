@@ -65,12 +65,18 @@ var Rules = &argrule.Group{
 			Desc: "git push でのリリース PR の head の送信 (送る履歴に、remote の main / master / 既定ブランチに無い tagpr-from-* の先端が入っている)",
 			Fn:   pushLandsReleaseHead,
 		},
+		argrule.Check{
+			Desc: "単独の git -C <絶対パス> push での force の指定 (-f, --force*, +<refspec>) と、main / master / remote の既定ブランチ宛ての送信",
+			Fn:   dashCPushForcesOrHitsBase,
+		},
 	},
 	DenyReason: "git の --no-verify (commit の -n) はフックによりブロックされました。" +
 		"pre-commit や commit-msg の hook を飛ばさず、hook が落ちる原因を直してから実行し直してください",
 	AskReason: "git のタグの作成・削除・送信、remote の ref の削除、リリース PR の head を含む履歴の push です。" +
 		"タグの push やリリース PR のマージでリリースが動くリポジトリがあるので、実行してよいか確認してください。" +
-		"リポジトリを照会して確かめられなかったとき (git リポジトリでない cwd、cd の後ろ、-C / --git-dir) もここに来ます",
+		"リポジトリを照会して確かめられなかったとき (git リポジトリでない cwd、cd の後ろ、-C / --git-dir) もここに来ます。" +
+		"別のリポジトリへの push は、単独の `git -C <絶対パス> push ...` か `cd <絶対パス> && git push ...` なら照会して決めます。" +
+		"`git -C` の形では、force の指定がある push と main / master / remote の既定ブランチ宛ての push もここに来ます",
 }
 
 // globalOptsWithValue は値を 1 つ取る git のグローバルオプション。
@@ -436,13 +442,18 @@ func refspecMayNameTag(spec string, redirected bool) bool {
 	return false
 }
 
-// repoRedirected は git のグローバルオプションが、cwd と別のリポジトリを指しているか。
+// repoRedirected は git のグローバルオプションが、照会するリポジトリと別のリポジトリを指しているか。
+//
+// 先頭の `-C <dir>` は、その先を照会の実行位置にしているとき (SetDashCWorkdir) だけ数えない。
 func repoRedirected(cl *argrule.Cmdline) bool {
 	i := slices.Index(cl.Args, "git")
 	if i < 0 {
 		return false
 	}
 	args := cl.Args[i+1:]
+	if rest, ok := afterLookedUpDashC(cl); ok {
+		args = rest
+	}
 	for j := 0; j < len(args) && strings.HasPrefix(args[j], "-"); j++ {
 		for _, opt := range []string{"-C", "--git-dir", "--work-tree", "--namespace"} {
 			if args[j] == opt || strings.HasPrefix(args[j], opt+"=") {

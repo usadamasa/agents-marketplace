@@ -30,6 +30,32 @@ func LeadingCd(file *syntax.File) (dir string, ok bool) {
 	return args[1], true
 }
 
+// SoleGitDashC は、コマンド全体が `git -C <絶対パス> ...` の単独のコマンドのとき、-C の先を返す。
+//
+// git はそのディレクトリへ移ってから動くので、`cd <絶対パス> && git ...` と同じ場所のリポジトリを操作する。
+// パスの条件は LeadingCd と同じ。ほかのコマンドと並べた形、リダイレクトや代入の付く形は先を決めない。
+func SoleGitDashC(file *syntax.File) (dir string, ok bool) {
+	if len(file.Stmts) != 1 {
+		return "", false
+	}
+	stmt := file.Stmts[0]
+	if stmt.Negated || stmt.Background || stmt.Coprocess || len(stmt.Redirs) > 0 {
+		return "", false
+	}
+	call, isCall := stmt.Cmd.(*syntax.CallExpr)
+	if !isCall || len(call.Assigns) > 0 || len(call.Args) < 3 {
+		return "", false
+	}
+	if WordLit(call.Args[0]) != "git" || WordLit(call.Args[1]) != "-C" {
+		return "", false
+	}
+	dir = CallArgs(call)[2]
+	if !literalDirRe.MatchString(dir) || filepath.Clean(dir) != dir {
+		return "", false
+	}
+	return dir, true
+}
+
 // IsSequence は、コマンド全体が && と ; (改行) だけで順につないだ 2 つ以上のコマンドか。
 //
 // どの文も書いた順に前から動き、前のコマンドの結果で飛ばされることはあっても、別の文へは分かれない。

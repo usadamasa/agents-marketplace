@@ -41,6 +41,7 @@ var lookupTag = localTag
 func SetWorkdir(dir string) {
 	workdir = dir
 	disabled = false
+	dashCDir = ""
 }
 
 // DisableLookup は以降の照会を止める。cd を挟んだ後ろや GIT_DIR を代入した形で使う。

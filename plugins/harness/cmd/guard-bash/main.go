@@ -133,16 +133,23 @@ func evaluate(input *hookInput) *bashguard.Verdict {
 	// sandbox 内から書ける場所のリポジトリの設定を git に読ませないため。
 	workdir := resolveWorkdir(input.Cwd)
 	shape := sandboxexcluded.Check(file, workdir)
+	gitDashC := ""
 	if shape == nil {
 		input.dirs.sequence = bashguard.IsSequence(file)
 		if dir, ok := bashguard.LeadingCd(file); ok {
 			workdir, input.dirs.leadingCd = dir, true
+		} else if dir, ok := bashguard.SoleGitDashC(file); ok {
+			gitDashC = dir
 		}
 	}
 	ghauthor.SetWorkdir(workdir)
 	ghauthor.SetProjectDir(resolveProjectDir(input.Cwd))
 	// git push の名前がタグかも、同じ場所のリポジトリへ照会する。
 	rules.SetGitWorkdir(workdir)
+	// 単独の `git -C <絶対パス> ...` は、-C の先のリポジトリへ照会する。
+	if gitDashC != "" {
+		rules.SetGitDashCWorkdir(gitDashC)
+	}
 	// コマンドの中で GH_REPO / GH_HOST を代入する形は、gh の対象が hook の照会と食い違う。
 	// cd を挟んだ形と同じく照会を止める (作成者も対象リポジトリも確定しないので ask に落ちる)。
 	// GIT_DIR などを代入する形も、git の対象が cwd のリポジトリから外れる。
