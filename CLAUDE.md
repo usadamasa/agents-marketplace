@@ -39,5 +39,5 @@ Claude Code plugin の marketplace。plugin は 2 種類ある。
 
 廃止した plugin: なし。
 
-- 本文に、閉じる issue を `Closes #N` で 1 行ずつ書く。
+- 本文に、閉じる issue を `Closes #N` で 1 行ずつ書く。pr-labels workflow が issue の種類と area のラベルを PR へ写す。
 - issue を閉じない PR は、`gh pr create --label` で種類と area のラベルを付けて作る。
