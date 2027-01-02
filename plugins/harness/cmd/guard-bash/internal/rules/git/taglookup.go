@@ -44,15 +44,6 @@ func SetWorkdir(dir string) {
 	dashCDir = ""
 }
 
-// dashCDir は、照会の実行位置に使っている `git -C <dir>` の先。空なら -C の先は照会しない。
-var dashCDir string
-
-// SetDashCWorkdir は、先頭の `-C <dir>` の先を照会の実行位置にする。SetWorkdir の後に呼ぶ。
-func SetDashCWorkdir(dir string) {
-	workdir = dir
-	dashCDir = dir
-}
-
 // DisableLookup は以降の照会を止める。cd を挟んだ後ろや GIT_DIR を代入した形で使う。
 func DisableLookup() { disabled = true }
 

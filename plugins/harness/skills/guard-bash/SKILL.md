@@ -77,6 +77,7 @@ opt-in なしで通す `gh pr ready` では、gh の側でも両方を見る。
 `cd <絶対パス> &&` で照会が効くのは、全体を `&&` だけでつなぎ、パスに変数・`..`・glob を書かない形に限る。
 `git -C <絶対パス>` で照会が効くのは、ほかのコマンド・リダイレクト・代入を伴わない単独のコマンドで、
 `-C` を `git` の直後に 1 つだけ置き、パスに変数・`..`・glob を書かない形に限る。
+この形でも、force の指定 (`-f`、`--force*`、`+<refspec>`) がある push と、main / master / remote の既定ブランチ宛ての push は ask になる。
 パスを読めない `cd` でも、`&&` か `;` で順につないだ `gh api repos/<owner>/<repo>/...` は、対象が字面で決まるので照会する。
 strict sandbox の環境では、cwd の外への `cd` を `git` / `gh` の前に置くと、照合が外れて deny になる
 (harness:sandbox-troubleshooting skill)。そこで通るのは、cwd 自身への `cd` だけになる。
