@@ -133,6 +133,9 @@ PR では、ほかのラベル (リリースのバージョンを決める `tagp
 | 手動か定期で起動した run | Claude を呼ぶ評価や、更新の PR の作成が動く |
 | bot が起こした run | 検査が通ると、予約済みの auto-merge がマージやリリースを進めうる |
 
+workflow の起動 (`gh workflow run`、`POST .../actions/workflows/<file>/dispatches`) は、どのリポジトリでも ask になる。
+`gh api` の形では、フィールドを `-f ref=<ref>` と `-f 'inputs[<name>]=<値>'` だけにする。ほかのフィールドと `--input` を伴う形は deny になる。
+
 ### gh pr と同じ操作を gh api で行う
 
 `gh pr` は GraphQL を使うので、REST しか通らない環境 (Claude Code のクラウドのセッション) では失敗する。
