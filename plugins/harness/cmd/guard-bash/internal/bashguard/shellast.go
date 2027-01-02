@@ -127,6 +127,70 @@ func ToolArgs(words []string, tool string) ([]string, bool) {
 	return words[i+1:], true
 }
 
+// findExecFlags は find が後ろの語をコマンドとして実行するフラグ。
+var findExecFlags = map[string]bool{"-exec": true, "-execdir": true, "-ok": true, "-okdir": true}
+
+// wrappedStarts は、ラッパーの argv の中で、包まれたコマンドの先頭になりうる位置を返す。
+// args[0] がラッパーでなければ空になる。find は実行のフラグの次の語だけを返す
+// (`-name git` のような条件の値をコマンドと読まない)。ほかのラッパーは、フラグが値を取るかを
+// 追わず、後ろの全ての語を返す。
+func wrappedStarts(args []string) []int {
+	if len(args) == 0 || !execWrappers[args[0]] {
+		return nil
+	}
+	var starts []int
+	for i := 1; i < len(args); i++ {
+		if args[0] != "find" || findExecFlags[args[i-1]] {
+			starts = append(starts, i)
+		}
+	}
+	return starts
+}
+
+// ToolInvocations は、args が tool を直接かラッパー越しに実行する形のそれぞれについて、tool の後ろの語を返す。
+// args は CallArgs か CommandArgs の argv (args[0] は basename)。
+func ToolInvocations(args []string, tool string) [][]string {
+	if len(args) == 0 {
+		return nil
+	}
+	if args[0] == tool {
+		return [][]string{args[1:]}
+	}
+	var out [][]string
+	for _, i := range wrappedStarts(args) {
+		if path.Base(args[i]) == tool {
+			out = append(out, args[i+1:])
+		}
+	}
+	return out
+}
+
+// wrapperOperand はラッパーのフラグの値に見える語 (数値、時間、xargs の置換文字列) か。
+func wrapperOperand(a string) bool {
+	if a == "{}" {
+		return true
+	}
+	_, err := strconv.ParseFloat(strings.TrimRight(a, "smhd"), 64)
+	return err == nil
+}
+
+// WrappedCommand は、ラッパー越しに実行されるコマンドの argv を返す。args[0] がラッパーでないか、
+// 包まれたコマンドを読めなければ nil。返す argv の先頭は basename。
+//
+// ToolInvocations と違い、コマンド名だけで判定が決まる guard のためのもので、包まれたコマンドの
+// 引数に現れた名前 (`xargs grep docker`) を拾わない。フラグ、代入、フラグの値に見える語を飛ばした
+// 最初の語をコマンドとみなす。値が語の形をしたフラグ (`timeout -s KILL`) の後ろは読み違える。
+func WrappedCommand(args []string) []string {
+	for _, i := range wrappedStarts(args) {
+		a := args[i]
+		if args[0] != "find" && (a == "" || strings.HasPrefix(a, "-") || strings.Contains(a, "=") || wrapperOperand(a)) {
+			continue
+		}
+		return append([]string{path.Base(a)}, args[i+1:]...)
+	}
+	return nil
+}
+
 // MaxNest は `bash -c` / `eval` の再解析を辿る深さの上限。
 const MaxNest = 4
 

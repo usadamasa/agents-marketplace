@@ -42,6 +42,9 @@ func TestInlineFileEdit(t *testing.T) {
 			cmd:  lines("crit comment --json <<'EOF'", "sed -i '' 's/a/b/' README.md はやめよう", "EOF"),
 		},
 		{name: "引用符の中の >", cmd: `git commit -m "fix: a > b"`},
+		{name: "xargs 越しの sed の読み取り", cmd: "xargs sed -n 1,5p"},
+		{name: "ラッパーのフラグの後ろに sed の名前があるだけ", cmd: "xargs grep -i sed README.md"},
+		{name: "xargs 越しの ./tmp/ を対象にした sed -i", cmd: "xargs sed -i s/a/b/ ./tmp/work.txt"},
 
 		// ファイルを書き換える形
 		{name: "条件式の後ろのリダイレクト", cmd: `[[ -f x ]] && echo y > notes.txt`, deny: true},
@@ -68,6 +71,9 @@ func TestInlineFileEdit(t *testing.T) {
 		{name: "sed --in-place", cmd: "sed --in-place 's/a/b/' README.md", deny: true},
 		{name: "perl -pi -e", cmd: "perl -pi -e 's/a/b/' README.md", deny: true},
 		{name: "chain の後段の sed -i", cmd: "git status && sed -i '' 's/a/b/' README.md", deny: true},
+		{name: "xargs 越しの sed -i", cmd: "xargs sed -i s/a/b/ f.txt", deny: true},
+		{name: "find -exec 越しの perl -pi", cmd: `find . -name '*.md' -exec perl -pi -e 's/a/b/' {} +`, deny: true},
+		{name: "xargs 越しの tee", cmd: "xargs tee AGENTS.md", deny: true},
 	}
 
 	for _, tt := range tests {

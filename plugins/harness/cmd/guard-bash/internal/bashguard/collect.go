@@ -49,6 +49,32 @@ func (c *argCollector) add(args []string, depth int) {
 	}
 }
 
+// resolver は簡単コマンド 1 つを、実行されるコマンドの argv へ解く。
+type resolver struct {
+	funcs map[string]*syntax.FuncDecl
+}
+
+// newResolver は file で定義された関数を集める。
+func newResolver(file *syntax.File) resolver {
+	funcs := map[string]*syntax.FuncDecl{}
+	syntax.Walk(file, func(n syntax.Node) bool {
+		if fn, ok := n.(*syntax.FuncDecl); ok && fn.Name != nil {
+			funcs[fn.Name.Value] = fn
+		}
+		return true
+	})
+	return resolver{funcs: funcs}
+}
+
+// resolve は call の argv と、それが実行する文字列 (`bash -c STR`) の中の argv、
+// 関数の呼び出しなら引数を本体に当てはめた argv を返す。CommandArgs が file の全体について返すものを、
+// 簡単コマンド 1 つについて返す。
+func (r resolver) resolve(call *syntax.CallExpr) [][]string {
+	c := argCollector{funcs: r.funcs, seen: map[string]bool{}}
+	c.add(CallArgs(call), 0)
+	return c.out
+}
+
 func argvKey(args []string) string { return strings.Join(args, "\x00") }
 
 // expandFunction は、関数の本体のうち位置引数を使う簡単コマンドを、params を当てはめた argv で返す。

@@ -8,8 +8,6 @@ package bashguard
 import (
 	"os/exec"
 	"strings"
-
-	"mvdan.cc/sh/v3/syntax"
 )
 
 const gitConfigReason = "git config の書き込みはフックによりブロックされました。読み取り (--get, --list) と remote.origin.fetch の設定のみ許可されています。"
@@ -36,8 +34,8 @@ var gitConfigWriteFlags = map[string]bool{
 }
 
 // gitConfig は git config の書き込みを deny する。
-func gitConfig(call *syntax.CallExpr) *Verdict {
-	args := gitSubcommandArgs(call, "config")
+func gitConfig(argv []string) *Verdict {
+	args := gitSubcommandArgs(argv, "config")
 	if args == nil {
 		return nil
 	}
@@ -64,8 +62,8 @@ func gitConfig(call *syntax.CallExpr) *Verdict {
 }
 
 // gitCommitMain は main / master ブランチへの直接 commit を deny する。
-func gitCommitMain(call *syntax.CallExpr, targetDir string) *Verdict {
-	args := gitSubcommandArgs(call, "commit")
+func gitCommitMain(argv []string, targetDir string) *Verdict {
+	args := gitSubcommandArgs(argv, "commit")
 	if args == nil || hasHelpFlag(args) {
 		return nil
 	}
@@ -94,8 +92,8 @@ var gitBranchReadFlags = map[string]bool{
 }
 
 // worktreeBranch は worktree 内でのブランチ操作を deny し、gh stack は ask にする。
-func worktreeBranch(call *syntax.CallExpr, cwd string) *Verdict {
-	args, sub := branchOperation(call)
+func worktreeBranch(argv []string, cwd string) *Verdict {
+	args, sub := branchOperation(argv)
 	if args == nil || hasHelpFlag(args) {
 		return nil
 	}
@@ -120,20 +118,19 @@ func worktreeBranch(call *syntax.CallExpr, cwd string) *Verdict {
 }
 
 // branchOperation はブランチ操作なら (サブコマンド以降の引数, サブコマンド名) を返す。
-func branchOperation(call *syntax.CallExpr) ([]string, string) {
-	args := CallArgs(call)
-	if len(args) < 2 {
-		return nil, ""
-	}
-	switch args[0] {
-	case "git":
-		switch args[1] {
-		case "checkout", "switch", "branch":
-			return args[2:], args[1]
+func branchOperation(argv []string) ([]string, string) {
+	for _, rest := range ToolInvocations(argv, "git") {
+		if len(rest) == 0 {
+			continue
 		}
-	case "gh":
-		if len(args) >= 3 && args[1] == "stack" && worktreeBranchGhStackSubs[args[2]] {
-			return args[3:], "stack"
+		switch rest[0] {
+		case "checkout", "switch", "branch":
+			return rest[1:], rest[0]
+		}
+	}
+	for _, rest := range ToolInvocations(argv, "gh") {
+		if len(rest) >= 2 && rest[0] == "stack" && worktreeBranchGhStackSubs[rest[1]] {
+			return rest[2:], "stack"
 		}
 	}
 	return nil, ""
@@ -150,14 +147,15 @@ func inLinkedWorktree(cwd string) bool {
 	return len(lines) == 2 && lines[0] != lines[1]
 }
 
-// gitSubcommandArgs は `git <sub>` の形なら、それ以降の引数を返す。
+// gitSubcommandArgs は argv が `git <sub>` を直接かラッパー越しに実行する形なら、それ以降の引数を返す。
 // git のグローバルオプション (`git -c x=y config ...`) を挟む形は対象外。
-func gitSubcommandArgs(call *syntax.CallExpr, sub string) []string {
-	args := CallArgs(call)
-	if len(args) < 2 || args[0] != "git" || args[1] != sub {
-		return nil
+func gitSubcommandArgs(argv []string, sub string) []string {
+	for _, rest := range ToolInvocations(argv, "git") {
+		if len(rest) > 0 && rest[0] == sub {
+			return rest[1:]
+		}
 	}
-	return args[2:]
+	return nil
 }
 
 func hasHelpFlag(args []string) bool {

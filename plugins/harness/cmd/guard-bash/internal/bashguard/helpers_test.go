@@ -44,15 +44,3 @@ func assertDecision(t *testing.T, v *Verdict, want string) {
 		t.Fatalf("%s を期待したが %s", want, v.Decision)
 	}
 }
-
-// evalCalls は簡単コマンドごとに check を当て、最初の判定を返す。
-func evalCalls(t *testing.T, cmd string, check func(*syntax.CallExpr) *Verdict) *Verdict {
-	t.Helper()
-	var found *Verdict
-	WalkCallExprs(parseForTest(t, cmd), func(call *syntax.CallExpr) {
-		if found == nil {
-			found = check(call)
-		}
-	})
-	return found
-}

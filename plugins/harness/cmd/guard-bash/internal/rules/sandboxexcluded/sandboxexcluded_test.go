@@ -92,6 +92,15 @@ func TestSandboxExcluded(t *testing.T) {
 		{name: "値を取らない git のグローバルオプション越しの書き込み verb", cmd: "git --no-replace-objects --literal-pathspecs switch -c feat/x origin/main"},
 		{name: "read-only の -C git を他の excluded と連結する", cmd: "git -C /x log --oneline -3; docker system info"},
 		{name: "bash -c の中が sandbox 内でも動くものだけ", cmd: `bash -c 'git log --oneline | head; go vet ./...'`},
+		{name: "ラッパー越しの read-only の git", cmd: "git ls-files | xargs git blame"},
+		{name: "ラッパー越しの sandbox 内でも動くコマンド", cmd: "timeout 300 go test ./..."},
+		{name: "ラッパーが包むコマンドの引数に名前があるだけ", cmd: "git ls-files | xargs grep -n docker"},
+		{name: "find の条件に名前があるだけ", cmd: "find . -name docker -type d"},
+
+		{name: "xargs 越しの git の書き込み", cmd: "xargs git push origin", deny: true},
+		{name: "timeout 越しの excluded", cmd: "timeout 30 docker ps", deny: true},
+		{name: "値を取るフラグの付いた xargs 越しの excluded", cmd: "xargs -n 1 gh api", deny: true},
+		{name: "find -exec 越しの excluded", cmd: `find . -name '*.yaml' -exec kubectl apply -f {} \;`, deny: true},
 
 		{
 			name: "実例: gh pr create --body にコマンド置換で heredoc を渡す",
