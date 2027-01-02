@@ -70,7 +70,8 @@ var Rules = &argrule.Group{
 		"pre-commit や commit-msg の hook を飛ばさず、hook が落ちる原因を直してから実行し直してください",
 	AskReason: "git のタグの作成・削除・送信、remote の ref の削除、リリース PR の head を含む履歴の push です。" +
 		"タグの push やリリース PR のマージでリリースが動くリポジトリがあるので、実行してよいか確認してください。" +
-		"リポジトリを照会して確かめられなかったとき (git リポジトリでない cwd、cd の後ろ、-C / --git-dir) もここに来ます",
+		"リポジトリを照会して確かめられなかったとき (git リポジトリでない cwd、cd の後ろ、-C / --git-dir) もここに来ます。" +
+		"別のリポジトリへの push は、単独の `git -C <絶対パス> push ...` か `cd <絶対パス> && git push ...` なら照会して決めます",
 }
 
 // globalOptsWithValue は値を 1 つ取る git のグローバルオプション。
@@ -436,13 +437,18 @@ func refspecMayNameTag(spec string, redirected bool) bool {
 	return false
 }
 
-// repoRedirected は git のグローバルオプションが、cwd と別のリポジトリを指しているか。
+// repoRedirected は git のグローバルオプションが、照会するリポジトリと別のリポジトリを指しているか。
+//
+// 先頭の `-C <dir>` は、その先を照会の実行位置にしているとき (SetDashCWorkdir) だけ数えない。
 func repoRedirected(cl *argrule.Cmdline) bool {
 	i := slices.Index(cl.Args, "git")
 	if i < 0 {
 		return false
 	}
 	args := cl.Args[i+1:]
+	if i == 0 && dashCDir != "" && len(args) >= 2 && args[0] == "-C" && args[1] == dashCDir {
+		args = args[2:]
+	}
 	for j := 0; j < len(args) && strings.HasPrefix(args[j], "-"); j++ {
 		for _, opt := range []string{"-C", "--git-dir", "--work-tree", "--namespace"} {
 			if args[j] == opt || strings.HasPrefix(args[j], opt+"=") {

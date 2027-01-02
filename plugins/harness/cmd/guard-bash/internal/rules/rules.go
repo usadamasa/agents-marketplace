@@ -51,5 +51,8 @@ func SetSoleCommand(sole bool) { gh.SetSoleCommand(sole) }
 // 1 回の判定の始まりに呼ぶ (DisableGitLookup の効果も解除する)。
 func SetGitWorkdir(dir string) { git.SetWorkdir(dir) }
 
+// SetGitDashCWorkdir は、単独の `git -C <dir> ...` の先を git の照会の実行位置にする。SetGitWorkdir の後に呼ぶ。
+func SetGitDashCWorkdir(dir string) { git.SetDashCWorkdir(dir) }
+
 // DisableGitLookup は以降の照会を止める。コマンドがどのリポジトリで動くか分からなくなった時点で呼ぶ。
 func DisableGitLookup() { git.DisableLookup() }

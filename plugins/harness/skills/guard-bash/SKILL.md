@@ -67,7 +67,7 @@ opt-in なしで通す `gh pr ready` では、gh の側でも両方を見る。
 | ---- | ---- |
 | chain に `cd` / `pushd` / `popd` がある (`command cd` や `builtin cd` も同じ)、`env -C` や `find -execdir` で実行する | 対象のリポジトリを cwd にして、素の 1 文で実行する。`cd` が先頭の 1 つだけなら、`cd <絶対パス> && <コマンド>` でも移った先のリポジトリを照会する |
 | 関数の定義かループがあるコマンドの、どこかに `cd` がある | 同上 |
-| `git -C` / `--git-dir` / `--work-tree` 付き、`GIT_DIR` / `GIT_CONFIG_*` の代入 | 同上 |
+| `git -C` / `--git-dir` / `--work-tree` 付き、`GIT_DIR` / `GIT_CONFIG_*` の代入 | 同上。コマンド全体が `git -C <絶対パス> <verb> ...` だけなら、`-C` の先のリポジトリを照会する |
 | `GH_REPO` / `GH_HOST` の代入 | `-R <owner>/<repo>` で対象を渡す |
 | 引数に変数やコマンド置換がある (`git push origin "$BRANCH"`) | ブランチ名や番号を字面で書く |
 | gh の番号や URL を verb の直後に置いていない (`gh pr merge --squash 5`) | `gh pr merge 5 --squash` |
@@ -75,9 +75,12 @@ opt-in なしで通す `gh pr ready` では、gh の側でも両方を見る。
 | `push.followTags` が true のリポジトリでの push | `--no-follow-tags` を付ける |
 
 `cd <絶対パス> &&` で照会が効くのは、全体を `&&` だけでつなぎ、パスに変数・`..`・glob を書かない形に限る。
+`git -C <絶対パス>` で照会が効くのは、ほかのコマンド・リダイレクト・代入を伴わない単独のコマンドで、
+`-C` を `git` の直後に 1 つだけ置き、パスに変数・`..`・glob を書かない形に限る。
 パスを読めない `cd` でも、`&&` か `;` で順につないだ `gh api repos/<owner>/<repo>/...` は、対象が字面で決まるので照会する。
 strict sandbox の環境では、cwd の外への `cd` を `git` / `gh` の前に置くと、照合が外れて deny になる
 (harness:sandbox-troubleshooting skill)。そこで通るのは、cwd 自身への `cd` だけになる。
+`git -C` を前置した書き込みも、同じ環境では照合が外れて deny になる。
 
 `.envrc` などが `GH_REPO` / `GH_HOST` / `GIT_DIR` を Bash のシェルにだけ載せているセッションでは、
 どの書き方でも ask になる。hook から値が見えないためで、実行し直しても通らない。
