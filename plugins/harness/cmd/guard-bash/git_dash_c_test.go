@@ -10,7 +10,9 @@ import (
 // -C の先が字面で決まらない形、ほかのコマンドと並べた形、照会できない先は、ask のまま残す。
 func TestRunLooksUpRepoOfSoleGitDashC(t *testing.T) {
 	repo, plain := initPushRepo(t), t.TempDir()
-	gitRun(t, repo, "branch", "tagpr-from-1.0.0")
+	// リリース PR の head と同じ commit を指すブランチは、どれを送っても head を運ぶので、別のリポジトリに作る。
+	release := initPushRepo(t)
+	gitRun(t, release, "branch", "tagpr-from-1.0.0")
 	push := func(rest string) string { return "git -C " + repo + " push " + rest }
 
 	tests := []struct{ name, cwd, command, want string }{
@@ -22,7 +24,8 @@ func TestRunLooksUpRepoOfSoleGitDashC(t *testing.T) {
 		{"--tags", plain, push("--tags"), "ask"},
 		{"ref の削除", plain, push("origin :feat/x"), "ask"},
 		{"--delete", plain, push("--delete origin feat/x"), "ask"},
-		{"リリース PR の head", plain, push("origin tagpr-from-1.0.0"), "ask"},
+		{"リリース PR の head", plain, "git -C " + release + " push origin tagpr-from-1.0.0", "ask"},
+		{"リリース PR の head を運ぶブランチ", plain, "git -C " + release + " push -u origin feat/x", "ask"},
 		{"リポジトリでない先", repo, "git -C " + plain + " push -u origin feat/x", "ask"},
 		{"存在しない先", repo, "git -C " + filepath.Join(plain, "missing") + " push -u origin feat/x", "ask"},
 		{"相対パス", filepath.Dir(repo), "git -C " + filepath.Base(repo) + " push -u origin feat/x", "ask"},
