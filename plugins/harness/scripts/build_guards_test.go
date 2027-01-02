@@ -151,6 +151,66 @@ func TestGuards_BuildFailure_Explicit_Fails(t *testing.T) {
 	}
 }
 
+// 1 つの guard のビルドが失敗しても、残りの guard は置く。バイナリの無い guard は対象のツール呼び出しを
+// すべて deny するので、失敗した guard の巻き添えを出さない。
+func TestGuards_BuildFailure_OfOneGuard_StillPlacesTheOther(t *testing.T) {
+	// guard-bash のビルドだけ失敗し、ほかは -o の行き先へ空のファイルを置く go
+	const stub = `#!/bin/sh
+out=
+for arg in "$@"; do
+  if [ "$arg" = ./cmd/guard-bash ]; then
+    echo 'stub build error' >&2
+    exit 1
+  fi
+done
+while [ $# -gt 0 ]; do
+  if [ "$1" = -o ]; then out=$2; fi
+  shift
+done
+: > "$out"
+`
+	tests := []struct {
+		name     string
+		args     []string
+		wantCode int
+	}{
+		{"--if-stale は 0 で終わり stdout で知らせる", []string{"--if-stale"}, 0},
+		{"--if-stale 無しは 1 で終わる", nil, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, scriptPath := copyPluginForGuards(t)
+			data := t.TempDir()
+			fake := t.TempDir()
+			if err := os.WriteFile(filepath.Join(fake, "go"), []byte(stub), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			env := baseEnv(fake+string(os.PathListSeparator)+pathWithoutGo(t), data)
+
+			stdout, stderr, code := runScript(t, scriptPath, env, tt.args...)
+
+			if code != tt.wantCode {
+				t.Fatalf("exit = %d, want %d (stderr: %s)", code, tt.wantCode, stderr)
+			}
+			if _, err := os.Stat(filepath.Join(data, "bin", "guard-bash")); err == nil {
+				t.Error("guard-bash exists although its build failed")
+			}
+			for _, name := range []string{"guard-home-dir", "guard-home-dir.stamp"} {
+				if _, err := os.Stat(filepath.Join(data, "bin", name)); err != nil {
+					t.Errorf("%s was not placed after guard-bash failed: %v", name, err)
+				}
+			}
+			if tt.wantCode == 0 {
+				if !strings.Contains(stdout, "guard-bash") || !strings.Contains(stdout, filepath.Join(data, "build-guards.log")) {
+					t.Errorf("stdout = %q, want it to name guard-bash and the log", stdout)
+				}
+			} else if !strings.Contains(stderr, "stub build error") {
+				t.Errorf("stderr = %q, want the go output", stderr)
+			}
+		})
+	}
+}
+
 // 入力のどれか 1 つだけを変えても、それを使うバイナリの stamp が変わり、--if-stale が建て直す。
 func TestGuards_IfStale_RebuildsWhenAnInputChanges(t *testing.T) {
 	tests := []struct {

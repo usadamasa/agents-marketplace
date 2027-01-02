@@ -15,6 +15,9 @@
 # - go が無ければ 1 行知らせて 0 で終わる。guard のバイナリが無い間、PreToolUse の入口は deny を返すので、
 #   会話の中で原因が分かるようにする (SessionStart の stdout は会話に入る)
 # - ビルドに失敗しても、ほかのビルドに上書きされて置けなくても 0 で終わり、log の場所を stdout に 1 行出す
+#
+# 1 つの guard のビルドが失敗しても、ほかのビルドに上書きされて置けなくても、残りの guard は用意する。
+# --if-stale 無しは、どれかが置けなければ最後に 1 で終わる
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
@@ -142,7 +145,8 @@ place_guard() {
 }
 
 : >"$LOG"
-overwritten=false
+# ビルドの失敗と、ほかのビルドに上書きされて置けなかったことを覚えておき、残りの guard を済ませてから終了コードを決める
+failed=false
 for guard in $stale; do
   stamp=$(stamp_of "$guard")
   if ! tmp_bin=$(mktemp "$BIN_DIR/.$guard.XXXXXX"); then
@@ -165,11 +169,14 @@ for guard in $stale; do
     if ! GOTOOLCHAIN=auto go build -C "$PLUGIN_ROOT" -o "$tmp_bin" "./cmd/$guard" >>"$LOG" 2>&1; then
       if [ "$if_stale" = true ]; then
         printf 'harness: %s のビルドに失敗した。原因は %s にある。バイナリが無い間、guard の対象のツール呼び出しは deny される\n' "$guard" "$LOG"
-        exit 0
+      else
+        cat "$LOG" >&2
+        printf 'build-guards: go build failed for %s (log: %s)\n' "$guard" "$LOG" >&2
       fi
-      cat "$LOG" >&2
-      printf 'build-guards: go build failed for %s (log: %s)\n' "$guard" "$LOG" >&2
-      exit 1
+      # バイナリの無い guard は対象のツール呼び出しを deny するので、残りの guard のビルドを続ける
+      failed=true
+      cleanup
+      continue
     fi
   fi
   if ! place_guard "$guard" "$stamp"; then
@@ -180,14 +187,13 @@ for guard in $stale; do
     else
       cat "$LOG" >&2
     fi
-    # バイナリの無い guard は対象のツール呼び出しを deny するので、残りの guard のビルドを続ける
-    overwritten=true
+    failed=true
   elif [ "$if_stale" = false ]; then
     printf 'built %s\n' "$BIN_DIR/$guard"
   fi
   cleanup
 done
 
-if [ "$overwritten" = true ] && [ "$if_stale" = false ]; then
+if [ "$failed" = true ] && [ "$if_stale" = false ]; then
   exit 1
 fi
