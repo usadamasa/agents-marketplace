@@ -40,6 +40,9 @@ func TestEvaluateGit(t *testing.T) {
 		// シェルへ文字列で渡す形と chain
 		{"bash -c の中", "bash -c 'git commit --no-verify -m x'", Deny, false},
 		{"eval の中", "eval 'git commit -n -m x'", Deny, false},
+		{"trap の文字列の中", "trap 'git commit -n -m x' EXIT", Deny, false},
+		{"trap で既定へ戻す", "trap - EXIT", Pass, false},
+		{"trap に関数名を渡す", "trap cleanup EXIT", Pass, false},
 		{"chain の後段", "git stash push -m x && git commit --no-verify -m y", Deny, false},
 
 		// 通す形
