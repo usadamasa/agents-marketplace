@@ -87,6 +87,8 @@ func TestSandboxExcluded(t *testing.T) {
 		{name: "引数で read-only と分かる git: worktree と stash の一覧", cmd: "git worktree list && ls skills; git stash list | head"},
 		{name: "引数で read-only と分かる git: remote の表示", cmd: "git remote -v | head -2"},
 		{name: "remote を読むだけの git", cmd: "git ls-remote --heads origin x | wc -l"},
+		{name: "引数で read-only と分かる git: -C 越しの symbolic-ref の読み取り", cmd: "git -C /x symbolic-ref --short refs/remotes/origin/HEAD"},
+		{name: "引数で read-only と分かる git: symbolic-ref の読み取りをパイプで受ける", cmd: "git symbolic-ref -q HEAD | head -1"},
 		{name: "値を取らない git のグローバルオプション越しの書き込み verb", cmd: "git --no-replace-objects --literal-pathspecs switch -c feat/x origin/main"},
 		{name: "read-only の -C git を他の excluded と連結する", cmd: "git -C /x log --oneline -3; docker system info"},
 		{name: "bash -c の中が sandbox 内でも動くものだけ", cmd: `bash -c 'git log --oneline | head; go vet ./...'`},
@@ -158,6 +160,11 @@ func TestSandboxExcluded(t *testing.T) {
 		{name: "tag の作成は strict", cmd: "git tag v1 2>/dev/null", deny: true},
 		{name: "worktree の追加は strict", cmd: "git worktree add ./tmp/wt main | tail -1", deny: true},
 		{name: "stash の退避は strict", cmd: "git stash | tail -1", deny: true},
+		{name: "symbolic-ref の書き換えは strict", cmd: "git -C /x symbolic-ref HEAD refs/heads/main", deny: true},
+		{name: "symbolic-ref の削除は strict", cmd: "git -C /x symbolic-ref -d refs/remotes/origin/HEAD", deny: true},
+		{name: "symbolic-ref の --delete は strict", cmd: "git -C /x symbolic-ref --delete refs/remotes/origin/HEAD", deny: true},
+		{name: "symbolic-ref の -m 付きの書き換えは strict", cmd: "git -C /x symbolic-ref -m reason HEAD refs/heads/main", deny: true},
+		{name: "symbolic-ref の引数が字面で決まらなければ strict", cmd: `git -C /x symbolic-ref $REFS`, deny: true},
 		{name: "read-only の git を strict なコマンドの引数に置換で渡す", cmd: `gh pr create --title "$(git log -1 --format=%s)"`, deny: true},
 	}
 

@@ -231,7 +231,7 @@ func worksInSandbox(name string, call *syntax.CallExpr) bool {
 }
 
 // gitReadOnly は作業ツリーにも remote にも書かない git の呼び出しか。
-// verb だけでは決まらないもの (branch / tag / worktree / stash / remote) は引数まで見る。
+// verb だけでは決まらないもの (branch / tag / worktree / stash / remote / symbolic-ref) は引数まで見る。
 // 迷う形は false (strict) に倒す。
 func gitReadOnly(call *syntax.CallExpr) bool {
 	verb, rest := gitVerb(call)
@@ -252,8 +252,34 @@ func gitReadOnly(call *syntax.CallExpr) bool {
 			}
 		}
 		return true
+	case "symbolic-ref":
+		return gitSymbolicRefReads(rest)
 	}
 	return false
+}
+
+// gitSymbolicRefReadFlags は `git symbolic-ref` の読み取りに付けられるフラグ。
+var gitSymbolicRefReadFlags = map[string]bool{
+	"--short": true, "-q": true, "--quiet": true, "--no-recurse": true,
+}
+
+// gitSymbolicRefReads は `git symbolic-ref` が ref を読むだけの形か。
+// 名前が 1 つなら読み取りで、2 つ目 (書き換え先) か -d / --delete / -m があれば書き込みになる。
+// 展開を含む引数は、いくつの語になるか決まらないので書き込みとみなす。
+func gitSymbolicRefReads(rest []string) bool {
+	names := 0
+	for _, a := range rest {
+		switch {
+		case a == "":
+			return false
+		case gitSymbolicRefReadFlags[a]:
+		case strings.HasPrefix(a, "-"):
+			return false
+		default:
+			names++
+		}
+	}
+	return names == 1
 }
 
 // gitVerb はグローバルオプションを読み飛ばして、git の verb とそれ以降の引数を返す。
