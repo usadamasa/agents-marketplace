@@ -106,6 +106,18 @@ func TestEvaluateGhOwnRepo(t *testing.T) {
 		{"フィールド付きの再実行", "gh api -X POST repos/octocat/r/actions/runs/1/rerun -F enable_debug_logging=true", Deny, false},
 		{"run の取り消しは対象外", "gh api -X POST repos/octocat/r/actions/runs/1/cancel", Deny, false},
 		{"run の削除は対象外", "gh api -X DELETE repos/octocat/r/actions/runs/1", Deny, false},
-		{"workflow の起動は対象外", "gh api -X POST repos/octocat/r/actions/workflows/ci.yaml/dispatches -f ref=main", Deny, false},
+
+		// workflow の起動 (workflow_dispatch)
+		{"起動", "gh api -X POST repos/octocat/r/actions/workflows/ci.yaml/dispatches -f ref=main", Ask, false},
+		{"起動 メソッドの省略", "gh api repos/octocat/r/actions/workflows/ci.yaml/dispatches -f ref=main", Ask, false},
+		{"起動 inputs 付き", "gh api -X POST repos/octocat/r/actions/workflows/eval.yaml/dispatches -f ref=main -f 'inputs[pr]=5' -F 'inputs[dry_run]=true'", Ask, false},
+		{"起動 workflow を id で指す", "gh api -X POST repos/octocat/r/actions/workflows/123/dispatches -f ref=main", Ask, false},
+		{"他人のリポジトリの起動", "gh api -X POST repos/o/r/actions/workflows/ci.yaml/dispatches -f ref=main", Ask, false},
+		{"起動 ref が無い", "gh api -X POST repos/octocat/r/actions/workflows/ci.yaml/dispatches", Deny, false},
+		{"起動 ref と inputs のほかのフィールド", "gh api -X POST repos/octocat/r/actions/workflows/ci.yaml/dispatches -f ref=main -f x=y", Deny, false},
+		{"起動 inputs にファイルの中身", "gh api -X POST repos/octocat/r/actions/workflows/ci.yaml/dispatches -f ref=main -F 'inputs[x]=@./tmp/x'", Deny, false},
+		{"起動 --input", "gh api -X POST repos/octocat/r/actions/workflows/ci.yaml/dispatches --input ./tmp/b.json", Deny, false},
+		{"workflow の無効化は対象外", "gh api -X PUT repos/octocat/r/actions/workflows/ci.yaml/disable", Deny, false},
+		{"repository_dispatch は対象外", "gh api -X POST repos/octocat/r/dispatches -f event_type=x", Deny, false},
 	})
 }
