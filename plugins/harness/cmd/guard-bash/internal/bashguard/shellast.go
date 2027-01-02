@@ -21,6 +21,7 @@ package bashguard
 import (
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
@@ -131,7 +132,7 @@ const MaxNest = 4
 
 // CommandArgs は AST 中の全ての簡単コマンドの argv を出現順に返す。
 //
-// `bash -c STR` と `eval STR...` は、AST 上では「シェルに文字列を渡す」でしかなく、
+// `bash -c STR` と `eval STR...` と `trap STR SIGSPEC...` は、AST 上では「シェルに文字列を渡す」でしかなく、
 // 中の危険操作が見えない。STR を再解析して、中の簡単コマンドも同じ列に並べる。
 // 再解析できない文字列 (展開を含む・構文エラー) は辿らない。
 //
@@ -161,7 +162,7 @@ func NestedScripts(args []string) []string {
 				out = append(out, s)
 			}
 		}
-		if a != "eval" && !shells[a] {
+		if a != "eval" && a != "trap" && !shells[a] {
 			continue
 		}
 		if s, ok := NestedScript(args[i:]); ok {
@@ -250,6 +251,9 @@ func NestedScript(args []string) (string, bool) {
 	if args[0] == "eval" {
 		return strings.Join(args[1:], " "), true
 	}
+	if args[0] == "trap" {
+		return trapAction(args[1:])
+	}
 	if !shells[args[0]] {
 		return "", false
 	}
@@ -263,6 +267,27 @@ func NestedScript(args []string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// trapAction は `trap [--] ACTION SIGSPEC...` の ACTION を返す。rest は trap の後ろの語。
+// ACTION はシグナルを受けたときに eval と同じくコマンドとして実行される。
+// 次の形はコマンドを登録しないので返さない。
+//   - `-l` / `-p` (表示だけ)
+//   - ACTION が `-` (既定へ戻す) か空文字列 (無視する。展開を含む語も空文字列になる)
+//   - 語が 1 つだけか、先頭が番号 (どちらも ACTION を省いた形で、シグナルを既定へ戻す)
+func trapAction(rest []string) (string, bool) {
+	if len(rest) > 0 && rest[0] == "--" {
+		rest = rest[1:]
+	} else if len(rest) > 0 && strings.HasPrefix(rest[0], "-") && rest[0] != "-" {
+		return "", false
+	}
+	if len(rest) < 2 || rest[0] == "-" || rest[0] == "" {
+		return "", false
+	}
+	if _, err := strconv.Atoi(rest[0]); err == nil {
+		return "", false
+	}
+	return rest[0], true
 }
 
 // HasExpansion は語が展開 (変数展開・コマンド置換・算術展開) を含むか。

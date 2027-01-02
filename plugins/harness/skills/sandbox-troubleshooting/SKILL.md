@@ -67,7 +67,7 @@ sandbox 起因の失敗は再現性がある。リトライで通ったなら、
 形ごとの判定は [references/excluded-command-shapes.md](references/excluded-command-shapes.md) にある。
 
 guard-bash は、excluded のコマンドを含むのにこの形から外れるコマンドを、外れた原因を名指しして deny する。
-`bash -c` と `eval` の文字列の中も見る。
+`bash -c` と `eval` と `trap` の文字列の中も見る。
 `excludedCommands` は user スコープとプロジェクトの `.claude/settings*.json` から読む。
 sandbox 内でも用途が成立するコマンド (`sandboxexcluded.go` の `sandboxTolerant`: go / node) と
 read-only の git は deny しない。

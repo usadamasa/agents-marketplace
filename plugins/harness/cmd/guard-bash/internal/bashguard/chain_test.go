@@ -46,6 +46,18 @@ func TestCommandArgs(t *testing.T) {
 		{"env のコマンドの後ろの -S は文字列ではない", "env a -S 'b x'", [][]string{{"env", "a", "-S", "b x"}}},
 		{"builtin の後ろの eval", "builtin eval a x", [][]string{{"builtin", "eval", "a", "x"}, {"a", "x"}}},
 
+		// trap の第 1 引数は、シグナルを受けたときにコマンドとして実行される
+		{"trap の文字列", "trap 'a x && b' EXIT", [][]string{{"trap", "a x && b", "EXIT"}, {"a", "x"}, {"b"}}},
+		{"trap の -- の後ろの文字列", "trap -- 'a x' EXIT INT", [][]string{{"trap", "--", "a x", "EXIT", "INT"}, {"a", "x"}}},
+		{"builtin の後ろの trap", "builtin trap 'a x' EXIT", [][]string{{"builtin", "trap", "a x", "EXIT"}, {"a", "x"}}},
+		{"trap に関数名を渡す", "trap cleanup EXIT", [][]string{{"trap", "cleanup", "EXIT"}, {"cleanup"}}},
+		{"trap - は既定へ戻すだけ", "trap - EXIT", [][]string{{"trap", "-", "EXIT"}}},
+		{"trap の空文字列は無視の指定", "trap '' INT", [][]string{{"trap", "", "INT"}}},
+		{"trap -p は表示だけ", "trap -p EXIT", [][]string{{"trap", "-p", "EXIT"}}},
+		{"trap -l は一覧だけ", "trap -l", [][]string{{"trap", "-l"}}},
+		{"引数が 1 つの trap はシグナルを既定へ戻す", "trap EXIT", [][]string{{"trap", "EXIT"}}},
+		{"trap の先頭が番号ならシグナルを既定へ戻す", "trap 2 15", [][]string{{"trap", "2", "15"}}},
+
 		// 同じコマンドの中で定義した関数は、呼び出しの引数を本体に当てはめた形も並べる
 		{"関数の \"$@\"", `f() { a "$@"; }; f x y`, [][]string{{"a", ""}, {"f", "x", "y"}, {"a", "x", "y"}}},
 		{"関数の $1 と ${2}", "f() { a $1 -b ${2}; }; f x y", [][]string{{"a", "", "-b", ""}, {"f", "x", "y"}, {"a", "x", "-b", "y"}}},
