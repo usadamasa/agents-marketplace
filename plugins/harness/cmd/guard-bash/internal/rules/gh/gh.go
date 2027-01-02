@@ -171,7 +171,8 @@ const apiWriteHint = "gh api の書き込みで確認を経て通るのは、PR 
 	".../pulls/{n}/reviews・.../reviews/{id}/events、PUT .../reviews/{id}、PATCH / DELETE .../pulls/comments/{id})、" +
 	"sub-issue の登録・並べ替え、Discussion の updateDiscussion mutation です。" +
 	"PR と issue の作成・コメント・編集は、gh pr / gh issue のサブコマンドか、同じ操作の REST (フィールドは -f / -F で渡し、--input は使わない) で行ってください。" +
-	"CI の再実行は POST .../actions/runs/{id}/rerun か rerun-failed-jobs をフィールド無しで実行してください"
+	"CI の再実行は POST .../actions/runs/{id}/rerun か rerun-failed-jobs をフィールド無しで実行してください。" +
+	"workflow の起動は POST .../actions/workflows/{file}/dispatches を、フィールドを -f ref=<ref> と -f inputs[<name>]=<値> だけにして実行してください"
 
 // isSubIssueWrite は sub-issue の登録 (POST repos/{o}/{r}/issues/{n}/sub_issues、
 // フィールドは sub_issue_id だけ) か並べ替え (PATCH .../sub_issues/priority、
@@ -222,10 +223,11 @@ func subIssueParentBySelf(cl *argrule.Cmdline) bool {
 }
 
 // notAPIWriteException は deny の事前条件。PR review の書き込み、
-// sub-issue の登録・並べ替え、Discussion の updateDiscussion mutation、gh pr / gh issue と同じ操作の REST、run の再実行のどれでもない
-// 形だけを deny に残す (当たる形は下の ask が受け止める)。
+// sub-issue の登録・並べ替え、Discussion の updateDiscussion mutation、gh pr / gh issue と同じ操作の REST、run の再実行、
+// workflow の起動のどれでもない形だけを deny に残す (当たる形は下の ask が受け止める)。
 func notAPIWriteException(cl *argrule.Cmdline) bool {
-	return !isPRReviewWrite(cl) && !isSubIssueWrite(cl) && !isDiscussionMutation(cl) && !isAPIPRWrite(cl) && !isAPIRerun(cl)
+	return !isPRReviewWrite(cl) && !isSubIssueWrite(cl) && !isDiscussionMutation(cl) && !isAPIPRWrite(cl) && !isAPIRerun(cl) &&
+		!isAPIWorkflowDispatch(cl)
 }
 
 // apiWrites は gh api が非 GET のリクエストを送る形か。
@@ -738,7 +740,7 @@ var Rules = &argrule.Group{
 				Rule: argrule.Check{Desc: "gh api の非 GET (メソッドの明示か、フィールド・--input の付与)", Fn: apiWrites},
 				Cond: notAPIWriteException,
 				Note: "PR review の書き込み、sub-issue の登録・並べ替え、" +
-					"Discussion の updateDiscussion mutation、gh pr / gh issue と同じ操作の REST、run の再実行を除く",
+					"Discussion の updateDiscussion mutation、gh pr / gh issue と同じ操作の REST、run の再実行、workflow の起動を除く",
 			},
 			Hint: apiWriteHint,
 		},
@@ -748,6 +750,7 @@ var Rules = &argrule.Group{
 		argrule.Check{Desc: subIssueWriteDesc, Fn: isSubIssueWrite},
 		apiPRWriteRule,
 		apiRerunRule,
+		apiWorkflowDispatchRule,
 		argrule.Check{Desc: "gh api graphql -f query=... | -F query=@<file> (Discussion の title / body を書き換える updateDiscussion mutation だけ。変数 (id・title・body 等) の値は問わない)", Fn: isDiscussionMutation},
 		// noun 直後の verb (gh <noun> <verb>) のみ判定する。verb をフラグの値から
 		// 探すと --json createdAt や --label needs-review が誤マッチする。
