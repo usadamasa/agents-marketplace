@@ -72,6 +72,9 @@ func TestEvaluateGhOwnRepo(t *testing.T) {
 
 		// PR に種類と area のラベルを足す
 		{"REST PR に種類と area", "gh api repos/octocat/r/issues/5/labels -f 'labels[]=enhancement' -f 'labels[]=area: dev'", Pass, true},
+		{"REST PR に chore", "gh api -X POST repos/octocat/r/issues/5/labels -f 'labels[]=chore' --jq '.[].name'", Pass, true},
+		{"PR に chore", "gh pr edit 5 -R octocat/r --add-label chore", Pass, true},
+		{"REST 他人の PR に chore", "gh api repos/octocat/r/issues/77/labels -f 'labels[]=chore'", Deny, false},
 		{"REST PR に tagpr", "gh api repos/octocat/r/issues/5/labels -f 'labels[]=tagpr'", Ask, false},
 		{"REST PR に tagpr:minor を混ぜる", "gh api repos/octocat/r/issues/5/labels -f 'labels[]=bug' -f 'labels[]=tagpr:minor'", Ask, false},
 		{"REST PR に risk: low", "gh api repos/octocat/r/issues/5/labels -f 'labels[]=risk: low'", Ask, false},
