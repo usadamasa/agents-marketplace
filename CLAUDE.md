@@ -31,7 +31,7 @@ Claude Code plugin の marketplace。plugin は 2 種類ある。
 | `area: shellscript` | plugins/shellscript |
 | `area: toolchain` | plugins/toolchain |
 | `area: github-ops` | plugins/github-ops |
-| `area: harness` | plugins/harness (guard、sandbox、writing-skills) |
+| `area: harness` | plugins/harness (guard、sandbox、writing-skills、dream) |
 | `area: visuals` | plugins/visuals (cleanshot-capture ほか) |
 | `area: leadership` | plugins/leadership |
 | `area: marketplace` | marketplace.json、README の plugin 一覧、外部リポジトリの plugin の宣言 |
