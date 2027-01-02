@@ -14,7 +14,8 @@ import (
 
 // kindLabels は PR の種類のラベル。リリースノートの分類に使うだけで、workflow の引き金にならない。
 // バージョンを決める tagpr:*、判定を表す risk:* は含めない。
-var kindLabels = []string{"bug", "documentation", "enhancement", "investigation", "refactor"}
+// chore は一部のリポジトリにだけ残る分類のラベルで、同じく workflow の引き金にならない。
+var kindLabels = []string{"bug", "chore", "documentation", "enhancement", "investigation", "refactor"}
 
 // areaLabelPrefix は機能の area を表すラベルの接頭辞。
 const areaLabelPrefix = "area: "

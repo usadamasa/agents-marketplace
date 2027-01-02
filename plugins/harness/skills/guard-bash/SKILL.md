@@ -117,7 +117,7 @@ deny の行と `--attach` の行は、opt-in が成立していても判定が�
 | ---- | ---- |
 | issue の作成 | `gh issue create`、`POST repos/<owner>/<repo>/issues` |
 | 自分が作った issue の編集 (題、本文、assignee、ラベル、milestone、type) | `gh issue edit <n>`、`PATCH .../issues/<n>`、`.../issues/<n>/labels` |
-| 自分が作った PR に種類 (`bug` `documentation` `enhancement` `investigation` `refactor`) と `area: *` のラベルを足す | `gh pr edit <n> --add-label <ラベル>`、`POST .../issues/<n>/labels` (どちらも、ほかの変更を混ぜない) |
+| 自分が作った PR に種類 (`bug` `chore` `documentation` `enhancement` `investigation` `refactor`) と `area: *` のラベルを足す | `gh pr edit <n> --add-label <ラベル>`、`POST .../issues/<n>/labels` (どちらも、ほかの変更を混ぜない) |
 | 自分を assignee に足す (PR / issue の作成者を問わない) | `gh pr edit <n> --add-assignee @me`、`POST .../issues/<n>/assignees` (どちらも、ほかの変更を混ぜない) |
 | 自分が起こした PR の検査の再実行 | `POST .../actions/runs/<id>/rerun-failed-jobs`、`.../rerun` (フィールドは付けない) |
 
